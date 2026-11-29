@@ -85,7 +85,8 @@
   /* ── GİRİŞ EKRANI ── */
   var kok = null, durum = { adim: 'yukleniyor', ad: '', profil: '', kayit: null };
   function stil(){
-    var s = document.createElement('style');
+    if (document.getElementById('bgStil')) return; stilVar = true;
+    var s = document.createElement('style'); s.id = 'bgStil';
     s.textContent =
       '#bgEkran{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));' +
         'background:radial-gradient(120% 80% at 50% 0%,' + RENK + '55,transparent 60%),#0b0b14;color:#f1f5f9;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-y:auto;-webkit-tap-highlight-color:transparent}' +
@@ -106,7 +107,15 @@
       '#bgEkran .don{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:' + RENK + ';margin:14px auto;animation:bgDon .8s linear infinite}' +
       '@keyframes bgDon{to{transform:rotate(360deg)}}' +
       '#bgSelam{position:fixed;left:50%;top:calc(30px + env(safe-area-inset-top));transform:translateX(-50%);z-index:2147483000;background:rgba(20,20,32,.92);color:#fff;' +
-        'font:600 14px system-ui,-apple-system,sans-serif;padding:10px 16px;border-radius:999px;box-shadow:0 6px 24px rgba(0,0,0,.4);transition:opacity .4s}';
+        'font:600 14px system-ui,-apple-system,sans-serif;padding:10px 16px;border-radius:999px;box-shadow:0 6px 24px rgba(0,0,0,.4);transition:opacity .4s}' +
+      '#bgPerde{position:fixed;inset:0;z-index:2147483400;display:flex;align-items:center;justify-content:center;padding:24px;background:#0b0b14;color:#f1f5f9;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center}' +
+      '#bgPerde .k{max-width:420px}#bgPerde img{width:84px;height:84px;border-radius:22px;margin-bottom:14px}#bgPerde h2{font-size:22px;margin:0 0 8px;font-weight:800}#bgPerde p{margin:0;color:#cbd5e1;white-space:pre-line}' +
+      '#bgBant{position:fixed;left:0;right:0;top:0;z-index:2147482500;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:' + RENK + ';color:#fff;font:600 14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3)}' +
+      '#bgBant span{flex:1;min-width:0}#bgBant button{flex-shrink:0;background:rgba(255,255,255,.22);border:0;color:#fff;border-radius:999px;width:28px;height:28px;font-size:16px;cursor:pointer}' +
+      '#bgKutu{position:fixed;inset:0;z-index:2147483300;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.6);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' +
+      '#bgKutu .k{width:100%;max-width:380px;background:#17172a;color:#f1f5f9;border-radius:22px;padding:20px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}' +
+      '#bgKutu img{max-width:100%;border-radius:14px;margin-bottom:12px}#bgKutu h3{margin:0 0 8px;font-size:19px}#bgKutu p{margin:0 0 16px;color:#cbd5e1;white-space:pre-line}' +
+      '#bgKutu .uyari h3{color:#fbbf24}#bgKutu button{width:100%;min-height:46px;border:0;border-radius:999px;background:' + RENK + ';color:#fff;font:inherit;font-weight:800;cursor:pointer}';
     document.head.appendChild(s);
   }
   var es = function(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
@@ -227,7 +236,8 @@
     selam(o.misafir ? (o.cevrimdisi ? 'Çevrim dışı oynuyorsun' : 'Misafir olarak oynuyorsun') : 'Hoş geldin, ' + o.ad);
     try { window.dispatchEvent(new CustomEvent('baglanti:giris', { detail: o })); } catch (e) {}
     if (hazirCoz) { hazirCoz(o); hazirCoz = null; }
-    if (o.uid && db) izle(o);
+    if (o.uid && db) { izle(o); oyuncuDinle(o); }
+    ayarUygula();
   }
   function selam(t){
     if (!document.body) return;
@@ -264,6 +274,66 @@
     window.addEventListener('pagehide', function(){ sureYaz(); });
   }
 
+  /* ── YÖNETİCİ AYARLARI (Admin Paneli > Merkez > uygulama > Genel): bakım (anında ya da zamanlı), kullanıma kapalı,
+        duyuru bandı, açılışta bir kerelik tam ekran duyuru. uygulamaAyar/<uygulama> herkese okunur; giriş ekranından önce de geçerlidir. ── */
+  var ayar = (function(){ try { return JSON.parse(ls.al('ayar') || '{}') || {}; } catch (e) { return {}; } })(), engelKaydi = null;
+  function perde(baslik, metin){
+    if (!document.body) return;
+    var e = document.getElementById('bgPerde');
+    if (!e) { if (!kok) stil2(); e = document.createElement('div'); e.id = 'bgPerde'; document.body.appendChild(e); }
+    e.innerHTML = '<div class="k">' + (LOGO ? '<img src="' + es(LOGO) + '" alt="" onerror="this.style.display=\'none\'">' : '') + '<h2></h2><p></p></div>';
+    e.querySelector('h2').textContent = baslik; e.querySelector('p').textContent = metin || '';
+  }
+  var stilVar = false; function stil2(){ if (!stilVar && !document.getElementById('bgStil')) stil(); }
+  function kaldir(id){ var e = document.getElementById(id); if (e) e.remove(); }
+  function tarihYaz(ms){ try { return new Date(ms).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+  function ayarUygula(){
+    if (!document.body) { document.addEventListener('DOMContentLoaded', ayarUygula); return; }
+    var a = ayar || {}, simdi = Date.now();
+    var zamanli = a.bakimBas && simdi >= a.bakimBas && (!a.bakimBit || simdi < a.bakimBit);
+    var bakim = (a.bakim && !(a.bakimBit && simdi >= a.bakimBit)) || zamanli;
+    var eng = engelKaydi && (!engelKaydi.bitis || simdi < engelKaydi.bitis);
+    if (bakim) perde('Bakımdayız', (a.bakimMesaj || 'Kısa bir süre sonra tekrar dene.') + (a.bakimBit ? '\n\nTahmini bitiş: ' + tarihYaz(a.bakimBit) : ''));
+    else if (a.kapali) perde('Şu an kullanıma kapalı', a.kapaliMesaj || '');
+    else if (eng) perde('Hesabın engellendi', (engelKaydi.neden ? 'Sebep: ' + engelKaydi.neden : '') + (engelKaydi.bitis ? '\nBitiş: ' + tarihYaz(engelKaydi.bitis) : ''));
+    else kaldir('bgPerde');
+    // duyuru bandı: kullanıcı kapatabilir; metin değişince yeniden çıkar
+    var metin = a.duyuruAcik && a.duyuru ? String(a.duyuru) : '';
+    if (!metin || ls.al('bantKapali') === metin) kaldir('bgBant');
+    else {
+      stil2(); var b = document.getElementById('bgBant');
+      if (!b) { b = document.createElement('div'); b.id = 'bgBant'; b.setAttribute('role', 'status'); b.innerHTML = '<span></span><button type="button" aria-label="Kapat">×</button>'; document.body.appendChild(b); }
+      b.querySelector('span').textContent = metin;
+      b.querySelector('button').onclick = function(){ ls.yaz('bantKapali', metin); kaldir('bgBant'); };
+    }
+    // tam ekran duyuru: giriş yapıldıktan sonra, her duyuru (id) bir kez
+    var t = a.tamEkran;
+    if (B.oyuncu && t && t.acik && t.id && ls.al('tamEkran') !== t.id && !document.getElementById('bgKutu') && !kutuSira.some(function(x){ return x[6] === t.id; }))
+      kutu('mesaj', t.baslik || 'Duyuru', t.metin || '', t.gorsel, t.dugme, function(){ ls.yaz('tamEkran', t.id); }, t.id);
+  }
+  var kutuSira = [];   // aynı anda tek kutu: duyuru ve mesajlar sırayla gösterilir
+  function kutu(tur, baslik, metin, gorsel, dugme, kapaninca){
+    if (document.getElementById('bgKutu')) { kutuSira.push([].slice.call(arguments)); return; }
+    stil2(); var e = document.createElement('div'); e.id = 'bgKutu';
+    e.innerHTML = '<div class="k ' + (tur === 'uyari' ? 'uyari' : '') + '">' + (gorsel ? '<img src="' + es(gorsel) + '" alt="">' : '') + '<h3></h3><p></p><button type="button"></button></div>';
+    e.querySelector('h3').textContent = baslik; e.querySelector('p').textContent = metin; e.querySelector('button').textContent = dugme || 'Tamam';
+    ['pointerdown', 'touchstart', 'mousedown', 'keydown', 'click'].forEach(function(x){ e.addEventListener(x, function(ev){ ev.stopPropagation(); }, false); });
+    e.querySelector('button').onclick = function(){ e.remove(); if (kapaninca) kapaninca(); var s2 = kutuSira.shift(); if (s2) kutu.apply(null, s2); setTimeout(ayarUygula, 50); };
+    document.body.appendChild(e);
+  }
+  function ayarDinle(){
+    db.ref(ON + 'uygulamaAyar/' + UYG).on('value', function(sn){ ayar = sn.val() || {}; ls.yaz('ayar', JSON.stringify(ayar)); ayarUygula(); }, function(){});
+  }
+  setInterval(ayarUygula, 30000);   // zamanlı bakımın başlangıç/bitişi
+  // giriş yapan oyuncu: engel ve yöneticiden gelen mesajlar
+  function oyuncuDinle(o){
+    db.ref(ON + 'oyunEngel/' + UYG + '/' + o.uid).on('value', function(sn){ engelKaydi = sn.val(); ayarUygula(); }, function(){});
+    db.ref(ON + 'oyuncuMesaj/' + UYG + '/' + o.uid).on('child_added', function(sn){
+      var m = sn.val(); if (!m || m.okundu) return;
+      kutu(m.tur, m.tur === 'uyari' ? 'Uyarı' : 'Yöneticiden mesaj', m.metin || '', '', 'Tamam', function(){ sn.ref.child('okundu').set(Date.now()).catch(function(){}); });
+    }, function(){});
+  }
+
   /* ── uygulamaya açık arayüz ── */
   B.ekran = function(ad){ ekranAdi = String(ad || ''); if (cevRef) cevRef.update({ ekran: ekranAdi.slice(0, 60), t: firebase.database.ServerValue.TIMESTAMP }).catch(function(){}); };
   B.cikis = function(){
@@ -278,7 +348,9 @@
   /* ── başlangıç: hatırlanan oturum varsa ekran göstermeden devam ── */
   function basla(){
     durum.adim = 'yukleniyor'; if (!kok) ekranAc(); else ciz();
+    ayarUygula();
     firebaseHazirla().then(function(){
+      ayarDinle();
       return new Promise(function(r){ var bit = auth.onAuthStateChanged(function(u){ bit(); r(u); }); });
     }).then(function(u){
       var adK = ls.al('ad'), prK = ls.al('profil');
