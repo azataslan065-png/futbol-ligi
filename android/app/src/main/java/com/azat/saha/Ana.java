@@ -132,6 +132,8 @@ public class Ana extends Activity {
         kok.addView(w, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         WebSettings s = w.getSettings();
+
+        Yakinlastirma.kur(w);   // iki parmakla yakınlaştırma kapalı (bkz. Yakinlastirma)
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
@@ -159,10 +161,11 @@ public class Ana extends Activity {
         } catch (Exception e) { Teshis.yaz("onbellek", "servis çalışanı bağlanamadı", String.valueOf(e.getMessage())); }
 
         w.setWebViewClient(new WebViewClient() {
+            @Override public void onPageCommitVisible(WebView v, String u) { super.onPageCommitVisible(v, u); Yakinlastirma.engelle(v); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return disari(r.getUrl()); }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { WebResourceResponse x = Sayfa.ver(r); if (x == null) x = Reklam.ver(r); return x != null ? x : Onbellek.ver(r); }
             @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap f) { yuklemeBas = System.currentTimeMillis(); sayfaHazir = false; basladi = true; Teshis.olay("sayfa", "başladı" + (Sayfa.acik() ? " (gömülü)" : "") + " " + (bekciBas > 0 ? (System.currentTimeMillis() - bekciBas) + " ms" : "") + (bekciDeneme > 0 ? " · deneme " + bekciDeneme : ""), u); Teshis.gonder(); }
-            @Override public void onPageFinished(WebView v, String u) {
+            @Override public void onPageFinished(WebView v, String u) { Yakinlastirma.engelle(v);
                 v.evaluateJavascript(YAMA, null);
                 sayfaHazir = true;
                 if (googleJs != null) { final String gj = googleJs; googleJs = null; v.postDelayed(new Runnable() { public void run() { if (w != null) w.evaluateJavascript(gj, null); } }, 1500); }
