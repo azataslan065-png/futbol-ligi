@@ -172,6 +172,15 @@ const { ref, set, update, get, remove, runTransaction } = require('firebase/data
   await bek('UM: sahip yönetici uygulamalarını yazar', true, () => set(ref(admin, 'um/ozel'), [{ id: 'yon', name: 'Yönetici' }]));
   await bek('UM: davetli yönetici uygulamalarını okuyamaz', false, () => get(ref(umA, 'um/ozel')));
   // (2026-11-28) yönetici uygulamaları yalnızca sahibin belirlediği mağaza (davet) kodunda görünür
+  // (2026-11-30) Ortak oyuncu bağlantısı: çevrim içi ve oyun kaydı yalnız kendi hesabına yazılır, yalnız yönetici okur
+  await bek('OY: oyuncu kendi çevrim içi kaydını yazar', true, () => set(ref(ali, 'test/cevrimici/haykir/UA'), { ad: 'Ali', ekran: 'oyun', surum: '1.0', t: 1 }));
+  await bek('OY: başkası adına çevrim içi yazılamaz', false, () => set(ref(ali, 'test/cevrimici/haykir/UV'), { ad: 'Veli', t: 1 }));
+  await bek('OY: oyuncu çevrim içi listesini okuyamaz', false, () => get(ref(ali, 'test/cevrimici/haykir')));
+  await bek('OY: yönetici çevrim içi listesini okur', true, () => get(ref(admin, 'test/cevrimici/haykir')));
+  await bek('OY: misafir (anonim) kendi kaydını yazar', true, () => set(ref(anon, 'cevrimici/haykir/ANON1'), { ad: 'Misafir', misafir: true, t: 1 }));
+  await bek('OY: bilinmeyen alan yazılamaz', false, () => set(ref(ali, 'test/oyunKayit/haykir/UA'), { t: 1, para: 999 }));
+  await bek('OY: oyun kaydı yazılır', true, () => set(ref(ali, 'test/oyunKayit/haykir/UA'), { ad: 'Ali', ilk: 1, son: 2, oturum: 1, sure: 30, t: 2 }));
+  await bek('OY: geçersiz uygulama adı', false, () => set(ref(ali, 'test/oyunKayit/HAY KIR/UA'), { t: 1 }));
   await bek('UM: davetli yönetici kodunu yazamaz', false, () => set(ref(umA, 'um/ozelKod'), 'kodaktif1'));
   await bek('UM: davetli yönetici kodunu okuyamaz', false, () => get(ref(umA, 'um/ozelKod')));
   await bek('UM: sahip yönetici kodunu belirler', true, () => set(ref(admin, 'um/ozelKod'), 'kodbeta01'));

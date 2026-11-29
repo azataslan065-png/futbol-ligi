@@ -1,0 +1,291 @@
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+   ORTAK BAĞLANTI PARÇASI (2026-11-30 · Admin Paneli yol haritası Adım 1: madde 1, 2, 37)
+   Kullanıcı: "kullanıcı doğrudan oyuna giriş yapabiliyor, Puan Tablosu'ndaki test sürümü gibi oyun için bir giriş ekranı eklemedik".
+   Her uygulamaya TEK SATIR:
+     <script src="https://azataslan065-png.github.io/futbol-ligi/ortak/baglanti.js"
+             data-uygulama="haykir" data-ad="HAYKIR!" data-logo="app-icon-192.png" data-surum="1.0.0" defer></script>
+   Yaptıkları:
+   1) GİRİŞ EKRANI: oyun açılınca önce giriş ekranı gelir (logo, ad, şifre, "beni hatırla", misafir olarak devam, sürüm).
+   2) ORTAK HESAP: Puan Tablosu / SAHA ile AYNI hesap (ad + şifre). Hesap yoksa burada açılır, diğer uygulamalarda da geçerlidir.
+      Şifre Firebase kimlik sisteminde durur, veritabanına yazılmaz (bkz. ortak.js SahaKimlik - e-posta türetmesi birebir aynı).
+   3) ÇEVRİM İÇİ: oyuncu açıkken cevrimici/<uygulama>/<uid> kaydı tutulur (kapanınca silinir); oyunKayit/<uygulama>/<uid> içinde
+      ilk/son giriş, oturum sayısı ve toplam süre birikir. Bunları yalnızca yönetici okur (Admin Paneli > çevrim içi, oyuncular).
+   Test sürümü (adreste /test/ varsa) her şeyi test/ altında, ayrı hesaplarla yapar; gerçek veriye dokunmaz.
+   İnternet yoksa ya da Firebase yüklenemezse oyun ENGELLENMEZ: çevrim dışı devam edilir.
+   Uygulamanın kullanabileceği arayüz: window.Baglanti = { hazir (Promise), oyuncu, ekran(ad), cikis(), girisAc() }
+   ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
+(function(){
+  'use strict';
+  if (window.Baglanti) return;
+  var betik = document.currentScript || document.querySelector('script[data-uygulama][src*="baglanti.js"]');
+  var oz = function(n, v){ return (betik && betik.getAttribute('data-' + n)) || v; };
+  var UYG = oz('uygulama', ''), AD = oz('ad', UYG), LOGO = oz('logo', ''), SURUM = oz('surum', ''), RENK = oz('renk', '#6d28d9');
+  if (!/^[a-z0-9-]{2,30}$/.test(UYG)) { console.warn('baglanti.js: data-uygulama eksik ya da geçersiz'); return; }
+  var TEST = /\/test\//.test(location.pathname) || oz('kanal', '') === 'test' ||
+    (function(){ try { return !!(window.YKAndroid && YKAndroid.kanal && YKAndroid.kanal() === 'test'); } catch (e) { return false; } })();
+  var ON = TEST ? 'test/' : '';
+  var SDK = 'https://www.gstatic.com/firebasejs/10.12.0/';
+  var CFG = { apiKey: 'AIzaSyDzWf2yD0rlOUJCSHkHJg-JLvBssX1dNUY', authDomain: 'superlig-208e3.firebaseapp.com',
+    databaseURL: 'https://superlig-208e3-default-rtdb.europe-west1.firebasedatabase.app', projectId: 'superlig-208e3',
+    storageBucket: 'superlig-208e3.firebasestorage.app', messagingSenderId: '879221404148', appId: '1:879221404148:web:daae84d7187311400209a1' };
+  var LS = 'baglanti:' + (TEST ? 'test:' : '') ;
+  var ls = { al: function(k){ try { return localStorage.getItem(LS + k); } catch (e) { return null; } },
+             yaz: function(k, v){ try { v == null ? localStorage.removeItem(LS + k) : localStorage.setItem(LS + k, v); } catch (e) {} } };
+
+  var hazirCoz; var B = window.Baglanti = { uygulama: UYG, test: TEST, oyuncu: null, hazir: new Promise(function(r){ hazirCoz = r; }) };
+  var app = null, auth = null, db = null, ekranAdi = 'açılış';
+
+  /* ── SAHA KİMLİK İLE BİREBİR AYNI e-posta türetmesi (ortak.js SahaKimlik.eposta) ── */
+  function sha256(ascii){
+    function rr(v, n){ return (v >>> n) | (v << (32 - n)); }
+    var K = [], H = [], i, j, isPrime = {}, c = 0, n;
+    for (n = 2; c < 64; n++){ if (!isPrime[n]){ for (i = 0; i < 313; i += n) isPrime[i] = n; H[c] = (Math.pow(n, .5) * 4294967296) | 0; K[c++] = (Math.pow(n, 1/3) * 4294967296) | 0; } }
+    H = H.slice(0, 8);
+    var bytes = unescape(encodeURIComponent(ascii)), L = bytes.length * 8, words = [];
+    bytes += '\x80'; while (bytes.length % 64 - 56) bytes += '\x00';
+    for (i = 0; i < bytes.length; i++){ j = bytes.charCodeAt(i); words[i >> 2] |= j << ((3 - i) % 4) * 8; }
+    words[words.length] = (L / 4294967296) | 0; words[words.length] = L;
+    for (j = 0; j < words.length;){
+      var w = words.slice(j, j += 16), old = H.slice(0);
+      for (i = 0; i < 64; i++){
+        var w15 = w[i - 15], w2 = w[i - 2], a = H[0], e = H[4];
+        var t1 = H[7] + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & H[5]) ^ (~e & H[6])) + K[i]
+          + (w[i] = (i < 16) ? w[i] : (w[i - 16] + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))) | 0);
+        var t2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & H[1]) ^ (a & H[2]) ^ (H[1] & H[2]));
+        H = [(t1 + t2) | 0].concat(H); H[4] = (H[4] + t1) | 0; H.length = 8;
+      }
+      for (i = 0; i < 8; i++) H[i] = (H[i] + old[i]) | 0;
+    }
+    var out = ''; for (i = 0; i < 8; i++) for (j = 3; j + 1; j--){ var b = (H[i] >> (j * 8)) & 255; out += (b < 16 ? '0' : '') + b.toString(16); }
+    return out;
+  }
+  var eposta = function(profil, surum){ return 'u' + sha256((TEST ? 'test' : 'kok') + '|' + profil + '|' + (Number(surum) || 0)).slice(0, 32) + '@saha-lig.app'; };
+  var sifre = function(pw){ return 'SAHA·' + String(pw == null ? '' : pw); };
+  // Puan Tablosu ile aynı profil anahtarı: "Azat Aslan" → v_azat_aslan
+  var profilOf = function(ad){ return 'v_' + String(ad).trim().replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase().replace(/[^a-z0-9çğıöşü]/g, '_'); };
+  var sure = function(p, ms){ return Promise.race([p, new Promise(function(_, r){ setTimeout(function(){ r({ code: 'zaman-asimi' }); }, ms || 15000); })]); };
+
+  /* ── Firebase (yalnız gerekenler; sayfada başka Firebase varsa ona dokunulmaz: ayrı adlı uygulama) ── */
+  function yukle(src){ return new Promise(function(ok, no){ var s = document.createElement('script'); s.src = src; s.async = false; s.onload = ok; s.onerror = function(){ no(new Error('yüklenemedi: ' + src)); }; document.head.appendChild(s); }); }
+  function firebaseHazirla(){
+    var once = (window.firebase && firebase.apps) ? Promise.resolve() : yukle(SDK + 'firebase-app-compat.js');
+    return sure(once.then(function(){
+      var ek = [];
+      if (!firebase.auth) ek.push(yukle(SDK + 'firebase-auth-compat.js'));
+      if (!firebase.database) ek.push(yukle(SDK + 'firebase-database-compat.js'));
+      return Promise.all(ek);
+    }).then(function(){
+      try { app = firebase.app('baglanti'); } catch (e) { app = firebase.initializeApp(CFG, 'baglanti'); }
+      auth = app.auth(); db = app.database();
+      return auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function(){});
+    }), 20000);
+  }
+  var ref = function(y){ return db.ref(ON + y); };
+
+  /* ── GİRİŞ EKRANI ── */
+  var kok = null, durum = { adim: 'yukleniyor', ad: '', profil: '', kayit: null };
+  function stil(){
+    var s = document.createElement('style');
+    s.textContent =
+      '#bgEkran{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));' +
+        'background:radial-gradient(120% 80% at 50% 0%,' + RENK + '55,transparent 60%),#0b0b14;color:#f1f5f9;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-y:auto;-webkit-tap-highlight-color:transparent}' +
+      '#bgEkran *{box-sizing:border-box}#bgEkran .k{width:100%;max-width:360px;text-align:center}' +
+      '#bgEkran .logo{width:96px;height:96px;border-radius:26px;margin:0 auto 14px;display:block;object-fit:cover;box-shadow:0 10px 40px ' + RENK + '88}' +
+      '#bgEkran h1{font-size:26px;font-weight:900;margin:0 0 4px;letter-spacing:.2px}#bgEkran .alt{color:#a5a9c0;font-size:13.5px;margin:0 0 20px}' +
+      '#bgEkran .kutu{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:16px;text-align:left}' +
+      '#bgEkran label{display:block;font-size:12px;font-weight:700;color:#a5a9c0;margin:0 0 6px 2px}' +
+      '#bgEkran input[type=text],#bgEkran input[type=password]{width:100%;height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.35);color:#fff;font:inherit;font-size:16px;padding:0 14px;outline:none}' +
+      '#bgEkran input:focus{border-color:' + RENK + '}#bgEkran .alan{margin-bottom:12px}' +
+      '#bgEkran .hat{display:flex;align-items:center;gap:8px;font-size:13px;color:#cbd0e4;margin:2px 0 12px}#bgEkran .hat input{width:18px;height:18px;accent-color:' + RENK + '}' +
+      '#bgEkran .btn{width:100%;min-height:50px;border:0;border-radius:999px;background:' + RENK + ';color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer}' +
+      '#bgEkran .btn:disabled{opacity:.6}#bgEkran .ikinci{background:transparent;border:1px solid rgba(255,255,255,.2);color:#e2e6f5;margin-top:10px;font-weight:700}' +
+      '#bgEkran .bag{background:none;border:0;color:#c4b5fd;font:inherit;font-size:13px;font-weight:700;margin-top:12px;cursor:pointer;text-decoration:underline}' +
+      '#bgEkran .hata{color:#fca5a5;font-size:13px;min-height:18px;margin:8px 0 0;text-align:center}' +
+      '#bgEkran .bilgi{color:#cbd0e4;font-size:13px;margin:0 0 12px;text-align:center}' +
+      '#bgEkran .surum{margin-top:18px;font-size:11.5px;color:#7d8199}' +
+      '#bgEkran .don{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:' + RENK + ';margin:14px auto;animation:bgDon .8s linear infinite}' +
+      '@keyframes bgDon{to{transform:rotate(360deg)}}' +
+      '#bgSelam{position:fixed;left:50%;top:calc(30px + env(safe-area-inset-top));transform:translateX(-50%);z-index:2147483000;background:rgba(20,20,32,.92);color:#fff;' +
+        'font:600 14px system-ui,-apple-system,sans-serif;padding:10px 16px;border-radius:999px;box-shadow:0 6px 24px rgba(0,0,0,.4);transition:opacity .4s}';
+    document.head.appendChild(s);
+  }
+  var es = function(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  function ciz(){
+    if (!kok) return;
+    var d = durum, ic = '';
+    var bas = (LOGO ? '<img class="logo" src="' + es(LOGO) + '" alt="" onerror="this.style.display=\'none\'">' : '') + '<h1>' + es(AD) + '</h1>';
+    if (d.adim === 'yukleniyor') ic = '<p class="alt">Bağlanılıyor…</p><div class="don"></div>';
+    else if (d.adim === 'ad') ic = '<p class="alt">Devam etmek için adını gir</p><div class="kutu">' +
+      '<div class="alan"><label for="bgAd">Adın</label><input type="text" id="bgAd" maxlength="30" autocomplete="username" autocapitalize="words" value="' + es(d.ad) + '" placeholder="Adını yaz…"></div>' +
+      '<button class="btn" id="bgDevam">Devam</button><p class="hata" id="bgHata"></p></div>' +
+      '<button class="btn ikinci" id="bgMisafir">Misafir olarak devam et</button>' +
+      '<p class="alt" style="margin-top:12px;font-size:12px">Puan Tablosu ve SAHA hesabınla da girebilirsin.</p>';
+    else if (d.adim === 'sifre' || d.adim === 'yeni') ic = '<p class="alt">' + (d.adim === 'yeni' ? 'Yeni hesap: ' : 'Hoş geldin, ') + '<b>' + es(d.ad) + '</b></p><div class="kutu">' +
+      (d.adim === 'yeni' ? '<p class="bilgi">Bu adla bir hesap yok. Bir şifre belirle; bu hesap diğer uygulamalarda da geçerli olur.</p>' : '') +
+      '<div class="alan"><label for="bgSifre">' + (d.adim === 'yeni' ? 'Şifre belirle (en az 4 karakter)' : 'Şifre') + '</label><input type="password" id="bgSifre" autocomplete="' + (d.adim === 'yeni' ? 'new-password' : 'current-password') + '" placeholder="Şifreni yaz…"></div>' +
+      (d.adim === 'yeni' ? '<div class="alan"><label for="bgSifre2">Şifre (tekrar)</label><input type="password" id="bgSifre2" autocomplete="new-password" placeholder="Şifreni tekrar yaz…"></div>' : '') +
+      '<label class="hat"><input type="checkbox" id="bgHatirla"' + (ls.al('hatirlama') === '0' ? '' : ' checked') + '>Beni hatırla</label>' +
+      '<button class="btn" id="bgGiris">' + (d.adim === 'yeni' ? 'Hesap oluştur' : 'Giriş yap') + '</button><p class="hata" id="bgHata"></p></div>' +
+      '<button class="bag" id="bgGeri">← Başka bir ad</button>';
+    else if (d.adim === 'tasinmamis') ic = '<div class="kutu"><p class="bilgi"><b>' + es(d.ad) + '</b> hesabı henüz yeni giriş sistemine taşınmamış. Önce Puan Tablosu\'na bu adla bir kez giriş yap, sonra burada da girebilirsin.</p>' +
+      '<button class="btn" id="bgGeri2">Tamam</button></div><button class="btn ikinci" id="bgMisafir">Misafir olarak devam et</button>';
+    else if (d.adim === 'cevrimdisi') ic = '<p class="alt">İnternete bağlanılamadı. Çevrim dışı devam edebilirsin; giriş, internet gelince yapılır.</p>' +
+      '<button class="btn" id="bgCevrimdisi">Çevrim dışı devam et</button><button class="btn ikinci" id="bgTekrar">Tekrar dene</button>';
+    kok.innerHTML = '<div class="k">' + bas + ic + '<div class="surum">' + (TEST ? 'TEST · ' : '') + (SURUM ? 'Sürüm ' + es(SURUM) : '') + '</div></div>';
+    var $ = function(id){ return document.getElementById(id); };
+    if ($('bgDevam')) { $('bgDevam').onclick = adDevam; $('bgAd').onkeydown = function(e){ if (e.key === 'Enter') adDevam(); }; setTimeout(function(){ try { $('bgAd').focus(); } catch (e) {} }, 50); }
+    if ($('bgGiris')) { $('bgGiris').onclick = sifreDevam; ['bgSifre', 'bgSifre2'].forEach(function(i){ if ($(i)) $(i).onkeydown = function(e){ if (e.key === 'Enter') sifreDevam(); }; }); setTimeout(function(){ try { $('bgSifre').focus(); } catch (e) {} }, 50); }
+    if ($('bgMisafir')) $('bgMisafir').onclick = misafir;
+    if ($('bgGeri')) $('bgGeri').onclick = function(){ durum.adim = 'ad'; ciz(); };
+    if ($('bgGeri2')) $('bgGeri2').onclick = function(){ durum.adim = 'ad'; ciz(); };
+    if ($('bgCevrimdisi')) $('bgCevrimdisi').onclick = function(){ bitir({ ad: ls.al('ad') || 'Oyuncu', misafir: true, cevrimdisi: true }); };
+    if ($('bgTekrar')) $('bgTekrar').onclick = basla;
+  }
+  function hata(t){ var e = document.getElementById('bgHata'); if (e) e.textContent = t || ''; }
+  function mesgul(v){ ['bgDevam', 'bgGiris', 'bgMisafir'].forEach(function(i){ var b = document.getElementById(i); if (b) { b.disabled = v; if (v) b.dataset.y = b.textContent, b.textContent = 'Lütfen bekleyin…'; else if (b.dataset.y) b.textContent = b.dataset.y; } }); }
+  function ekranAc(){
+    if (!document.body) { document.addEventListener('DOMContentLoaded', ekranAc); return; }
+    stil(); kok = document.createElement('div'); kok.id = 'bgEkran'; kok.setAttribute('role', 'dialog'); kok.setAttribute('aria-label', AD + ' giriş');
+    // oyunun dokunma/klavye olayları giriş ekranının arkasına geçmesin
+    ['pointerdown', 'touchstart', 'mousedown', 'keydown', 'click'].forEach(function(t){ kok.addEventListener(t, function(e){ e.stopPropagation(); }, false); });
+    document.body.appendChild(kok); ciz();
+  }
+
+  function adDevam(){
+    var ham = (document.getElementById('bgAd').value || '').trim(), ad = ham.replace(/\s+/g, ' ');
+    if (ad.length < 2) return hata('Adın en az 2 harf olmalı.');
+    durum.ad = ad; durum.profil = profilOf(ham); mesgul(true);   // anahtar Puan Tablosu'yla birebir aynı (boşluklar dahil)
+    var oturum = auth.currentUser ? Promise.resolve() : auth.signInAnonymously();   // profili okumak için kurallar oturum ister
+    oturum.then(function(){ return sure(ref('userProfiles/' + durum.profil).once('value')); }).then(function(sn){
+      var v = sn.val(); durum.kayit = v; mesgul(false);
+      if (v && v.name) durum.ad = String(v.name);   // görünen ad hesaptaki addır (yazılış farkı önemsiz)
+      if (!v) durum.adim = 'yeni';
+      else if (v.authEposta) durum.adim = 'sifre';
+      else if (v.password || v.tempPassword) durum.adim = 'tasinmamis';
+      else durum.adim = 'yeni';      // şifresiz eski kayıt: şifre belirlenerek yeni sisteme alınır
+      ciz();
+    }, function(e){ mesgul(false); hata('Bağlanılamadı (' + (e && (e.code || e.message)) + '). İnternetini kontrol et.'); });
+  }
+  function sifreDevam(){
+    var s1 = document.getElementById('bgSifre').value || '', s2El = document.getElementById('bgSifre2');
+    var hatirla = document.getElementById('bgHatirla').checked;
+    ls.yaz('hatirlama', hatirla ? '1' : '0');
+    if (s1.length < 4) return hata('Şifre en az 4 karakter olmalı.');
+    if (s2El && s2El.value !== s1) return hata('Şifreler aynı değil.');
+    mesgul(true);
+    var kalici = auth.setPersistence(hatirla ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION).catch(function(){});
+    var is = durum.adim === 'yeni' ? kalici.then(function(){ return olustur(s1); }) : kalici.then(function(){ return girisYap(s1); });
+    is.then(function(){ mesgul(false); }, function(e){
+      mesgul(false); var k = String((e && (e.code || e.message)) || '');
+      hata(/wrong-password|invalid-credential|invalid-login|user-not-found/.test(k) ? 'Şifre yanlış.' : /network|zaman-asimi/.test(k) ? 'Bağlanılamadı, internetini kontrol et.' :
+           /too-many/.test(k) ? 'Çok fazla deneme yapıldı, biraz sonra tekrar dene.' : 'Olmadı: ' + k);
+    });
+  }
+  function girisYap(pw){
+    var e0 = durum.kayit.authEposta;
+    return sure(auth.signInWithEmailAndPassword(e0, sifre(pw))).then(function(c){
+      var uid = c.user.uid;
+      return ref('kimlik/' + uid).set({ p: durum.profil, ts: Date.now() }).catch(function(){}).then(function(){ return girdi(uid, false); });
+    });
+  }
+  // SahaKimlik.olustur ile aynı sıra: hesap → profil (authEposta, authUid) → kimlik bağı
+  function olustur(pw){
+    function dene(s, kalan){
+      var e0 = eposta(durum.profil, s);
+      return sure(auth.createUserWithEmailAndPassword(e0, sifre(pw))).then(function(c){ return { c: c, e0: e0, s: s }; }, function(e){
+        if (String(e && e.code).indexOf('email-already-in-use') === -1 || kalan <= 0) throw e;
+        return sure(auth.signInWithEmailAndPassword(e0, sifre(pw))).then(function(c){ return { c: c, e0: e0, s: s }; }, function(){ return dene(s + 1, kalan - 1); });
+      });
+    }
+    var ilk = Number(durum.kayit && durum.kayit.authSurum) || 0;
+    return dene(ilk, 6).then(function(r){
+      var uid = r.c.user.uid, simdi = Date.now();
+      var p = { authEposta: r.e0, authSurum: r.s, authUid: uid, authTs: simdi };
+      if (!durum.kayit) { p.name = durum.ad; p.createdAt = simdi; p.ilkUygulama = UYG; }
+      return ref('userProfiles/' + durum.profil).update(p)
+        .then(function(){ return ref('kimlik/' + uid).set({ p: durum.profil, ts: simdi }); })
+        .then(function(){ return girdi(uid, false); });
+    });
+  }
+  function misafir(){
+    mesgul(true);
+    var is = auth.currentUser && auth.currentUser.isAnonymous ? Promise.resolve(auth.currentUser) : sure(auth.signInAnonymously()).then(function(c){ return c.user; });
+    is.then(function(u){ ls.yaz('misafir', '1'); mesgul(false); return girdi(u.uid, true); }, function(e){ mesgul(false); hata('Bağlanılamadı (' + (e && (e.code || e.message)) + ').'); });
+  }
+  function girdi(uid, misafirMi){
+    var ad = misafirMi ? 'Misafir' : durum.ad;
+    ls.yaz('ad', misafirMi ? null : ad); ls.yaz('profil', misafirMi ? null : durum.profil); ls.yaz('misafir', misafirMi ? '1' : null);
+    bitir({ uid: uid, ad: ad, profil: misafirMi ? '' : durum.profil, misafir: misafirMi });
+  }
+
+  /* ── GİRİŞTEN SONRA: çevrim içi ve oyun kaydı ── */
+  var cihaz = (function(){ var u = navigator.userAgent || ''; var m = u.match(/Android [\d.]+; ([^;)]+)/); return ((m ? m[1] : (/iPhone|iPad/.test(u) ? 'iOS' : 'Tarayıcı')) + (/; wv\)|Version\/[\d.]+ Chrome/.test(u) ? ' · uygulama' : '')).slice(0, 80); })();
+  var basT = Date.now(), toplanan = 0, cevRef = null, nabiz = null;
+  function bitir(o){
+    B.oyuncu = o;
+    if (kok) { var k = kok; kok = null; k.style.transition = 'opacity .3s'; k.style.opacity = '0'; setTimeout(function(){ k.remove(); }, 320); }
+    selam(o.misafir ? (o.cevrimdisi ? 'Çevrim dışı oynuyorsun' : 'Misafir olarak oynuyorsun') : 'Hoş geldin, ' + o.ad);
+    try { window.dispatchEvent(new CustomEvent('baglanti:giris', { detail: o })); } catch (e) {}
+    if (hazirCoz) { hazirCoz(o); hazirCoz = null; }
+    if (o.uid && db) izle(o);
+  }
+  function selam(t){
+    if (!document.body) return;
+    var e = document.createElement('div'); e.id = 'bgSelam'; e.textContent = t; document.body.appendChild(e);
+    setTimeout(function(){ e.style.opacity = '0'; setTimeout(function(){ e.remove(); }, 450); }, 2200);
+  }
+  function izle(o){
+    var t0 = Date.now();
+    cevRef = ref('cevrimici/' + UYG + '/' + o.uid);
+    var kayitRef = ref('oyunKayit/' + UYG + '/' + o.uid);
+    var cev = function(){ return { ad: o.ad.slice(0, 40), ekran: String(ekranAdi).slice(0, 60), surum: String(SURUM).slice(0, 30), cihaz: cihaz, misafir: !!o.misafir, profil: (o.profil || '').slice(0, 80), t: firebase.database.ServerValue.TIMESTAMP }; };
+    // bağlantı her kurulduğunda (internet gidip gelse de) kayıt yeniden yazılır, kopunca sunucu kendisi siler
+    db.ref('.info/connected').on('value', function(sn){
+      if (sn.val() !== true) return;
+      cevRef.onDisconnect().remove().then(function(){ return cevRef.set(cev()); }).catch(function(){});
+    });
+    kayitRef.transaction(function(k){
+      k = k || { ilk: t0, oturum: 0, sure: 0 };
+      k.ad = o.ad.slice(0, 40); k.profil = (o.profil || '').slice(0, 80); k.misafir = !!o.misafir; k.son = t0; k.oturum = (k.oturum || 0) + 1;
+      k.surum = String(SURUM).slice(0, 30); k.cihaz = cihaz; k.t = t0; if (!k.ilk) k.ilk = t0; if (k.sure == null) k.sure = 0;
+      return k;
+    }).catch(function(){});
+    basT = Date.now(); toplanan = 0;
+    var sureYaz = function(){
+      var simdi = Date.now(), ek = Math.round((simdi - basT) / 1000); basT = simdi;
+      if (ek <= 0 || ek > 3600) return;
+      kayitRef.transaction(function(k){ if (!k) return k; k.sure = (k.sure || 0) + ek; k.son = simdi; k.t = simdi; return k; }).catch(function(){});
+    };
+    nabiz = setInterval(function(){ if (!document.hidden) { sureYaz(); cevRef.update({ t: firebase.database.ServerValue.TIMESTAMP, ekran: String(ekranAdi).slice(0, 60) }).catch(function(){}); } }, 60000);
+    document.addEventListener('visibilitychange', function(){
+      if (document.hidden) { sureYaz(); cevRef.remove().catch(function(){}); }
+      else { basT = Date.now(); cevRef.onDisconnect().remove().then(function(){ return cevRef.set(cev()); }).catch(function(){}); }
+    });
+    window.addEventListener('pagehide', function(){ sureYaz(); });
+  }
+
+  /* ── uygulamaya açık arayüz ── */
+  B.ekran = function(ad){ ekranAdi = String(ad || ''); if (cevRef) cevRef.update({ ekran: ekranAdi.slice(0, 60), t: firebase.database.ServerValue.TIMESTAMP }).catch(function(){}); };
+  B.cikis = function(){
+    try { if (cevRef) cevRef.remove(); } catch (e) {}
+    clearInterval(nabiz); cevRef = null; B.oyuncu = null;
+    ls.yaz('misafir', null); ls.yaz('ad', null); ls.yaz('profil', null);
+    var bitti = auth ? auth.signOut().catch(function(){}) : Promise.resolve();
+    return bitti.then(function(){ B.hazir = new Promise(function(r){ hazirCoz = r; }); durum = { adim: 'ad', ad: '', profil: '', kayit: null }; ekranAc(); });
+  };
+  B.girisAc = B.cikis;
+
+  /* ── başlangıç: hatırlanan oturum varsa ekran göstermeden devam ── */
+  function basla(){
+    durum.adim = 'yukleniyor'; if (!kok) ekranAc(); else ciz();
+    firebaseHazirla().then(function(){
+      return new Promise(function(r){ var bit = auth.onAuthStateChanged(function(u){ bit(); r(u); }); });
+    }).then(function(u){
+      var adK = ls.al('ad'), prK = ls.al('profil');
+      if (u && !u.isAnonymous && /@saha-lig\.app$/i.test(u.email || '') && adK && prK) { durum.ad = adK; durum.profil = prK; return girdi(u.uid, false); }
+      if (u && u.isAnonymous && ls.al('misafir') === '1') return girdi(u.uid, true);
+      durum.adim = 'ad'; ciz();
+    }, function(){ durum.adim = 'cevrimdisi'; ciz(); });
+  }
+  basla();
+})();
