@@ -2,7 +2,7 @@
 // Kapsam: V1.4.0 2. hafta sahiplik kuralları (test/ alt ağacı) + kökün eski davranışının bozulmadığı.
 const fs = require('fs');
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
-const { ref, set, update, get, remove, runTransaction } = require('firebase/database');
+const { ref, set, update, get, remove, runTransaction, serverTimestamp } = require('firebase/database');
 
 (async () => {
   const env = await initializeTestEnvironment({
@@ -196,18 +196,18 @@ const { ref, set, update, get, remove, runTransaction } = require('firebase/data
   await bek('MZ: oyuncu mesaj metnini değiştiremez', false, () => set(ref(ali, 'oyuncuMesaj/haykir/UA/m1/metin'), 'x'));
   await bek('MZ: oyuncu kendine mesaj yazamaz', false, () => set(ref(ali, 'oyuncuMesaj/haykir/UA/m2'), { tur: 'mesaj', metin: 'x', t: 1 }));
   const sim = Date.now();
-  await bek('SK: oyuncu kendi skorunu yazar', true, () => set(ref(ali, 'skor/haykir/tum/UA'), { puan: 50, ad: 'Ali', seviye: 3, t: 1 }));
-  await bek('SK: skor düşürülemez', false, () => set(ref(ali, 'skor/haykir/tum/UA'), { puan: 10, ad: 'Ali', t: 2 }));
-  await bek('SK: skor yükselir', true, () => set(ref(ali, 'skor/haykir/tum/UA'), { puan: 80, ad: 'Ali', t: 3 }));
-  await bek('SK: başkası adına skor yazılamaz', false, () => set(ref(ali, 'skor/haykir/tum/UV'), { puan: 1, t: 1 }));
+  await bek('SK: oyuncu kendi skorunu yazar', true, () => set(ref(ali, 'skor/haykir/tum/UA'), { puan: 50, ad: 'Ali', seviye: 3, t: serverTimestamp() }));
+  await bek('SK: skor düşürülemez', false, () => set(ref(ali, 'skor/haykir/tum/UA'), { puan: 10, ad: 'Ali', t: serverTimestamp() }));
+  await bek('SK: skor yükselir', true, () => (async () => { await new Promise(r => setTimeout(r, 2100)); return set(ref(ali, 'skor/haykir/tum/UA'), { puan: 80, ad: 'Ali', t: serverTimestamp() }); })());
+  await bek('SK: başkası adına skor yazılamaz', false, () => set(ref(ali, 'skor/haykir/tum/UV'), { puan: 1, t: serverTimestamp() }));
   await bek('SK: oyuncu skorunu silemez', false, () => remove(ref(ali, 'skor/haykir/tum/UA')));
-  await bek('SK: geçersiz tablo adı', false, () => set(ref(ali, 'skor/haykir/yillik/UA'), { puan: 1, t: 1 }));
-  await bek('SK: haftalık tablo', true, () => set(ref(ali, 'skor/haykir/h-2026-48/UA'), { puan: 5, t: 1 }));
+  await bek('SK: geçersiz tablo adı', false, () => set(ref(ali, 'skor/haykir/yillik/UA'), { puan: 1, t: serverTimestamp() }));
+  await bek('SK: haftalık tablo', true, () => set(ref(ali, 'skor/haykir/h-2026-48/UA'), { puan: 5, t: serverTimestamp() }));
   await bek('SK: skor tablosu oturumsuz okunur', true, () => get(ref(env.unauthenticatedContext().database(), 'skor/haykir/tum')));
-  await bek('SK: olmayan etkinliğe skor yazılamaz', false, () => set(ref(ali, 'skor/haykir/e-yok/UA'), { puan: 1, t: 1 }));
+  await bek('SK: olmayan etkinliğe skor yazılamaz', false, () => set(ref(ali, 'skor/haykir/e-yok/UA'), { puan: 1, t: serverTimestamp() }));
   await bek('ET: yönetici etkinlik ekler', true, () => set(ref(admin, 'etkinlik/haykir/e1'), { baslik: 'Hafta sonu', metin: '2 kat puan', bas: sim - 1000, bit: sim + 3600000, kural: { tip: 'carpan', deger: 2, alan: 'puan' }, odul: 'Rozet', acik: true, t: 1 }));
   await bek('ET: oyuncu etkinlik ekleyemez', false, () => set(ref(ali, 'etkinlik/haykir/e2'), { baslik: 'x', bas: 1, bit: 2, t: 1 }));
-  await bek('ET: etkinlik skoru (süre içinde)', true, () => set(ref(ali, 'skor/haykir/e-e1/UA'), { puan: 9, t: 1 }));
+  await bek('ET: etkinlik skoru (süre içinde)', true, () => set(ref(ali, 'skor/haykir/e-e1/UA'), { puan: 9, t: serverTimestamp() }));
   await bek('ET: geçersiz kural tipi', false, () => set(ref(admin, 'etkinlik/haykir/e3'), { baslik: 'x', bas: 1, bit: 2, t: 1, kural: { tip: 'hile' } }));
   await bek('ET: biten etkinliğe skor yazılamaz', false, async () => { await set(ref(admin, 'etkinlik/haykir/e4'), { baslik: 'Eski', bas: 1, bit: 2, t: 1 }); return set(ref(ali, 'skor/haykir/e-e4/UA'), { puan: 1, t: 1 }); });
   await bek('SK: yönetici skor siler', true, () => remove(ref(admin, 'skor/haykir/tum/UA')));
@@ -238,6 +238,24 @@ const { ref, set, update, get, remove, runTransaction } = require('firebase/data
   await bek('YT: test oyun ayarı oturumsuz okunur', true, () => get(ref(env.unauthenticatedContext().database(), 'test/uygulamaOzel/hayal-motoru')));
   await bek('YT: yönetici ayar geçmişi yazar', true, () => set(ref(admin, 'uygulamaOzelGecmis/haykir/x1'), { t: 1, degisen: { canSayisi: [3, 5] } }));
   await bek('YT: oyuncu ayar geçmişini okuyamaz', false, () => get(ref(ali, 'uygulamaOzelGecmis/haykir')));
+  // SAAT HİLESİ (2026-11-30-E): sunucu günü denetimi
+  const bugunNo = Math.floor((Date.now() + 10800000) / 86400000);
+  await bek('SH: günlük ödül bugünün sunucu günüyle yazılır', true, () => set(ref(ali, 'test/kullanicilar/v_ali/gunluk'), { son: 'x', gun: bugunNo, seri: 1, tutar: 50, ts: serverTimestamp() }));
+  await bek('SH: aynı gün ikinci kez alınamaz', false, () => set(ref(ali, 'test/kullanicilar/v_ali/gunluk'), { son: 'x', gun: bugunNo, seri: 1, tutar: 50, ts: serverTimestamp() }));
+  await bek('SH: ileri tarihli gün (saat ileri alınmış) reddedilir', false, () => set(ref(ali, 'test/kullanicilar/v_ali/gunluk'), { son: 'y', gun: bugunNo + 1, seri: 2, tutar: 60, ts: serverTimestamp() }));
+  await bek('SH: cihaz saatiyle yazılan ts reddedilir', false, () => set(ref(veli, 'test/kullanicilar/v_veli/gunluk'), { son: 'x', gun: bugunNo, seri: 1, tutar: 50, ts: Date.now() + 86400000 }));
+  await bek('SH: sahte seri reddedilir', false, () => set(ref(veli, 'test/kullanicilar/v_veli/gunluk'), { son: 'x', gun: bugunNo, seri: 7, tutar: 110, ts: serverTimestamp() }));
+  await bek('SH: dünden devam eden seri kabul', true, async () => { await env.withSecurityRulesDisabled(c => set(ref(c.database(), 'test/kullanicilar/v_veli/gunluk'), { son: 'd', gun: bugunNo - 1, seri: 3, tutar: 70, ts: 1 })); return set(ref(veli, 'test/kullanicilar/v_veli/gunluk'), { son: 'x', gun: bugunNo, seri: 4, tutar: 80, ts: serverTimestamp() }); });
+  await bek('SH: ileri tarihli maç kaydı reddedilir', false, () => set(ref(ali, 'test/kullanicilar/v_ali/macGecmisi/m1'), { tur: 'ai', ben: 1, rak: 0, ts: Date.now() + 86400000 }));
+  await bek('SH: şimdiki maç kaydı kabul', true, () => set(ref(ali, 'test/kullanicilar/v_ali/macGecmisi/m2'), { tur: 'ai', ben: 1, rak: 0, ts: Date.now() }));
+  await bek('SH: başkasının günlük ödülü yazılamaz', false, () => set(ref(ali, 'test/kullanicilar/v_veli/gunluk'), { son: 'x', gun: bugunNo, seri: 1, ts: serverTimestamp() }));
+  await bek('SH: skor bir seferde 5000 üstü artamaz', false, () => set(ref(veli, 'skor/haykir/tum/UV'), { puan: 999999, t: serverTimestamp() }));
+  await bek('SH: skor cihaz saatiyle yazılamaz', false, () => set(ref(veli, 'skor/haykir/tum/UV'), { puan: 10, t: Date.now() + 86400000 }));
+  await bek('SH: kullanım sayacı bugün 1', true, () => set(ref(ali, 'kullanim/hayal-motoru/UA'), { gun: bugunNo, n: 1 }));
+  await bek('SH: kullanım sayacı +1', true, () => set(ref(ali, 'kullanim/hayal-motoru/UA'), { gun: bugunNo, n: 2 }));
+  await bek('SH: kullanım sayacı sıfırlanamaz', false, () => set(ref(ali, 'kullanim/hayal-motoru/UA'), { gun: bugunNo, n: 1 }));
+  await bek('SH: kullanım sayacı ileri güne atlanamaz', false, () => set(ref(ali, 'kullanim/hayal-motoru/UA'), { gun: bugunNo + 1, n: 1 }));
+  await bek('SH: kullanım sayacı silinemez', false, () => remove(ref(ali, 'kullanim/hayal-motoru/UA')));
   await bek('UM: davetli yönetici kodunu yazamaz', false, () => set(ref(umA, 'um/ozelKod'), 'kodaktif1'));
   await bek('UM: davetli yönetici kodunu okuyamaz', false, () => get(ref(umA, 'um/ozelKod')));
   await bek('UM: sahip yönetici kodunu belirler', true, () => set(ref(admin, 'um/ozelKod'), 'kodbeta01'));

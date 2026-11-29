@@ -16325,7 +16325,7 @@ function sahaMacGecmisYaz(tur, anahtar, ben, rak, rakipAd, benTaraf){
     if(!fbHazir || !fbDb || !benimUid || !kayitliMi() || !anahtar) return;
     var golcu = (olaylar || []).filter(function(o){ return o && (o.type === 'goal' || o.type === 'pen_goal') && o.team === benTaraf && o.player; })
       .map(function(o){ return String(o.player); }).slice(0, 20);
-    var k = { tur:tur, rakip:String(rakipAd || '').slice(0, 40), ben:Number(ben)||0, rak:Number(rak)||0, golcu:golcu, ts:Date.now() };
+    var k = { tur:tur, rakip:String(rakipAd || '').slice(0, 40), ben:Number(ben)||0, rak:Number(rak)||0, golcu:golcu, ts:_srvT() };   // sunucu saati (görev dönemleri buna bakar)
     try{ var _bs = window._sahaMacBasTs; if(_bs) k.sure = Math.round((Date.now() - _bs) / 1000); }catch(e){}   // maç süresi (sn) - yönetici şüpheli sonuç taraması (B45)
     if(window._sahaAktifFikstur) k.ev = !!window._sahaAktifFikstur.benTarafHome;
     var yol = 'kullanicilar/' + benimUid + '/macGecmisi/' + String(anahtar).replace(/[.#$\[\]\/]/g, '_');
@@ -16444,12 +16444,12 @@ function gorevListesi(){
     return { id:v[0], d:v[1], ad:v[2], olcut:v[3], hedef:v[4], odul:(o != null ? _gorevSayi(o, v[5]) : v[5]), sira:i };
   });
 }
-function _gorevDonem(d){
-  var n = new Date();
+function _gorevDonem(d){   // sunucu saati, Türkiye günü (bkz. _gunNoTR)
   if(d === 'kalici') return { anahtar:'', bas:0, son:Infinity };
-  if(d === 'gun'){ var b = new Date(n.getFullYear(), n.getMonth(), n.getDate()); return { anahtar:_bugunTR(0), bas:b.getTime(), son:b.getTime() + 864e5 }; }
-  var gun = (n.getDay() + 6) % 7, p = new Date(n.getFullYear(), n.getMonth(), n.getDate() - gun);
-  return { anahtar:'h' + p.getFullYear() + ('0' + (p.getMonth() + 1)).slice(-2) + ('0' + p.getDate()).slice(-2), bas:p.getTime(), son:p.getTime() + 7 * 864e5 };
+  var g = _gunNoTR(), bas = g * 864e5 - 108e5;
+  if(d === 'gun') return { anahtar:_bugunTR(0), bas:bas, son:bas + 864e5 };
+  var hg = (new Date(g * 864e5).getUTCDay() + 6) % 7, p = new Date((g - hg) * 864e5), pb = (g - hg) * 864e5 - 108e5;
+  return { anahtar:'h' + p.getUTCFullYear() + ('0' + (p.getUTCMonth() + 1)).slice(-2) + ('0' + p.getUTCDate()).slice(-2), bas:pb, son:pb + 7 * 864e5 };
 }
 function gorevDurumlari(){
   var T = sahaGecmisListe(), alinan = (benimKayit && benimKayit.gorev) || {}, bas = (benimKayit && benimKayit.basarim) || {};
@@ -16505,7 +16505,12 @@ function gorevOdulAl(id){
 }
 // Başarımlar artık görevlerle aynı yoldan "Ödülü al" ile alınır; kendiliğinden ödül verilmez - yalnızca bildirim.
 function sahaBasarimKontrol(){ try{ gorevBildir(); }catch(e){ _sessiz(e, 'sahaBasarimKontrol', 'saha_ag'); } }
-function _bugunTR(gunFark){ var d = new Date(Date.now() + (gunFark || 0) * 864e5); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+/* SAAT HİLESİNE KARŞI (2026-11-30-E, kullanıcı: "günlük ödülünü alan kullanıcı cihazın tarihini ileri alınca tekrar ödül alabiliyor mu").
+   KÖK SEBEP: gün, cihazın saatinden (Date.now) hesaplanıyordu; tarihi ileri alan "yeni gün" sayılıp ödülü tekrar alabiliyordu.
+   YENİ: gün ve görev dönemleri SUNUCU saatinden (_srvT) ve Türkiye saatine (UTC+3) göre hesaplanır; ayrıca Firebase kuralı
+   günlük ödül kaydını (gunluk.gun) sunucunun bugününe eşit değilse REDDEDER, seriyi de denetler. */
+function _gunNoTR(t){ return Math.floor(((t == null ? _srvT() : t) + 108e5) / 864e5); }
+function _bugunTR(gunFark){ var d = new Date((_gunNoTR() + (gunFark || 0)) * 864e5); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2); }
 var _gunlukDenendi = '';
 function sahaGunlukOdulKontrol(){
   try{
@@ -16516,10 +16521,12 @@ function sahaGunlukOdulKontrol(){
     var A = gunlukAyar(), sonuc = null;
     fbDb.ref('kullanicilar/' + benimUid + '/gunluk').transaction(function(cur){
       if(cur && cur.son === bugun) return;          // bugün alınmış
-      var seri = (cur && cur.son === _bugunTR(-1)) ? (Number(cur.seri) || 0) + 1 : 1;
+      var gn = _gunNoTR(), dun = cur && (cur.gun === gn - 1 || (cur.gun == null && cur.son === _bugunTR(-1)));
+      if(cur && cur.gun === gn) return;
+      var seri = dun ? (Number(cur.seri) || 0) + 1 : 1;
       var tutar = A.taban + A.artis * (Math.min(seri, A.gun) - 1);
       sonuc = { seri:seri, tutar:tutar };
-      return { son:bugun, seri:seri, tutar:tutar, ts:Date.now() };
+      return { son:bugun, gun:gn, seri:seri, tutar:tutar, ts:firebase.database.ServerValue.TIMESTAMP };
     }).then(function(r){
       if(!r || !r.committed || !sonuc) return;
       return _sahaOdulYatir('gunluk_' + bugun, 'gunluk', sonuc.tutar, sonuc.seri + '. gün').then(function(){
@@ -22017,7 +22024,7 @@ function otoKaliteUygula(sv){
 /* ---------- surum ---------- */
 // Puan Tablosu (index.html) ve Admin Paneli (admin.html) ile AYNI deger. Ucu birlikte
 // dagitildigi icin tek surum numarasi kullanilir; guncellerken ucunu de degistirin.
-window.APP_BUILD='2026-11-30-D';try{ /* (2026-11-07-K) ESKİ UYGULAMA KABUĞU: zorunlu güncellemeden önceki APK'lar güncellemeyi günde bir kez denetliyordu. Sayfa eski kabuğu tanır (SahaApp.kabuk yok) ve denetimi hemen başlatır; yeni sürüm zorunlu olarak gösterilir. */ if(window.SahaApp&&typeof SahaApp.kabuk!=='function'&&typeof SahaApp.guncellemeDenetle==='function'){ var _ek=0; try{ _ek=+sessionStorage.getItem('_eskiKabuk')||0; }catch(e){} if(Date.now()-_ek>600000){ try{ sessionStorage.setItem('_eskiKabuk',String(Date.now())); }catch(e){} setTimeout(function(){ try{ SahaApp.guncellemeDenetle(); }catch(e){} },1500); } } }catch(e){}
+window.APP_BUILD='2026-11-30-E';try{ /* (2026-11-07-K) ESKİ UYGULAMA KABUĞU: zorunlu güncellemeden önceki APK'lar güncellemeyi günde bir kez denetliyordu. Sayfa eski kabuğu tanır (SahaApp.kabuk yok) ve denetimi hemen başlatır; yeni sürüm zorunlu olarak gösterilir. */ if(window.SahaApp&&typeof SahaApp.kabuk!=='function'&&typeof SahaApp.guncellemeDenetle==='function'){ var _ek=0; try{ _ek=+sessionStorage.getItem('_eskiKabuk')||0; }catch(e){} if(Date.now()-_ek>600000){ try{ sessionStorage.setItem('_eskiKabuk',String(Date.now())); }catch(e){} setTimeout(function(){ try{ SahaApp.guncellemeDenetle(); }catch(e){} },1500); } } }catch(e){}
 /* (2026-10-31-B, kullanıcı: "V1.4.0 gibi kendin eklediğin etiketleri kaldır, admin zaten giriyor") kendi eklediğim APP_SURUM etiketi kaldırıldı;
    sürüm adlarını yalnızca yöneticinin girdiği sürüm notları gösterir, uygulama yalnızca derleme damgasını (APP_BUILD) yazar. */
 window.sahaSurumYazi = function(){ return (window.APP_SURUM ? 'V' + window.APP_SURUM + ' (' + window.APP_BUILD + ')' : window.APP_BUILD); };

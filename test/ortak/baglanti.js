@@ -310,7 +310,7 @@
   function tarihYaz(ms){ try { return new Date(ms).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
   function ayarUygula(){
     if (!document.body) { document.addEventListener('DOMContentLoaded', ayarUygula); return; }
-    var a = ayar || {}, simdi = Date.now();
+    var a = ayar || {}, simdi = B.simdi ? B.simdi() : Date.now();   // sunucu saati: tarihi ileri alarak bakım/engel bitmiş sayılmaz
     var enAz = B.ayar ? String(B.ayar('enDusukSurum', '') || '') : '';
     if (enAz && SURUM && surumKarsi(SURUM, enAz) < 0) { perde('Güncelleme gerekli', 'Bu sürüm artık kullanılmıyor. Lütfen Uygulama Merkezi\'nden güncelleyin.'); return; }
     var zamanli = a.bakimBas && simdi >= a.bakimBas && (!a.bakimBit || simdi < a.bakimBit);
@@ -376,8 +376,14 @@
         Misafir oyuncular tabloya yazılmaz. İnternet yoksa birikir, bağlanınca gönderilir. ── */
   var iki = function(n){ return (n < 10 ? '0' : '') + n; };
   function haftaNo(d){ var t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); var g = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - g); var y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return { y: t.getUTCFullYear(), h: Math.ceil(((t - y0) / 86400000 + 1) / 7) }; }
+  /* SAAT HİLESİNE KARŞI (2026-11-30-E): gün/hafta tabloları ve etkinlik süreleri cihaz saatine değil SUNUCU saatine (Türkiye günü)
+     göre hesaplanır; kural da skor kaydının zamanını sunucu saatiyle (t = now) ister, bir seferde en çok 5000 artışa ve en az
+     2 sn aralığa izin verir. */
+  var srvFark = 0;
+  B.simdi = function(){ return Date.now() + srvFark; };
+  var trTarih = function(){ return new Date(B.simdi() + 108e5); };   // UTC alanları Türkiye saatini verir
   function tablolar(){
-    var d = new Date(), w = haftaNo(d);
+    var t = trTarih(), d = new Date(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()), w = haftaNo(d);
     var l = ['tum', 'h-' + w.y + '-' + iki(w.h), 'g-' + d.getFullYear() + iki(d.getMonth() + 1) + iki(d.getDate())];
     etkinlikSuren().forEach(function(e){ l.push('e-' + e.id); });
     return l;
@@ -386,12 +392,13 @@
     var o = B.oyuncu; deger = Math.max(0, Math.round(Number(deger) || 0));
     if (!o || o.misafir || !deger) return Promise.resolve(false);
     if (!o.uid || !db) { if (tur === 'ekle') ls.yaz('bekleyenSkor', String((Number(ls.al('bekleyenSkor')) || 0) + deger)); return Promise.resolve(false); }
-    var simdi = Date.now(), ad = String(o.ad || '').slice(0, 40), sev = ek && ek.seviye != null ? Number(ek.seviye) : null;
+    deger = Math.min(5000, deger);
+    var ad = String(o.ad || '').slice(0, 40), sev = ek && ek.seviye != null ? Number(ek.seviye) : null;
     return Promise.all(tablolar().map(function(tb){
       return ref('skor/' + UYG + '/' + tb + '/' + o.uid).transaction(function(k){
         var eski = k && Number(k.puan) || 0, yeni = tur === 'ekle' ? eski + deger : Math.max(eski, deger);
         if (k && yeni === eski && tur !== 'ekle') return;   // değişiklik yok
-        var n = { puan: yeni, ad: ad, t: simdi }; if (sev != null && isFinite(sev)) n.seviye = sev; else if (k && k.seviye != null) n.seviye = k.seviye;
+        var n = { puan: yeni, ad: ad, t: firebase.database.ServerValue.TIMESTAMP }; if (sev != null && isFinite(sev)) n.seviye = sev; else if (k && k.seviye != null) n.seviye = k.seviye;
         return n;
       }).catch(function(){});
     })).then(function(){ return true; });
@@ -412,7 +419,7 @@
         Değişince 'baglanti:etkinlik' olayı (detail = süren etkinlikler). ── */
   var etkinlikler = {};
   function etkinlikSuren(){
-    var simdi = Date.now(), l = [];
+    var simdi = B.simdi(), l = [];
     Object.keys(etkinlikler).forEach(function(id){ var e = etkinlikler[id]; if (e && e.acik !== false && e.bas <= simdi && simdi <= e.bit) l.push(Object.assign({ id: id }, e)); });
     return l;
   }
@@ -447,7 +454,7 @@
   var bildirimler = {};
   function bildirimKontrol(){
     if (!B.oyuncu) return;
-    var simdi = Date.now(), gor = {};
+    var simdi = B.simdi(), gor = {};
     try { gor = JSON.parse(ls.al('bildirimGor') || '{}') || {}; } catch (e) {}
     Object.keys(bildirimler).sort(function(a, b){ return (bildirimler[a].zaman || 0) - (bildirimler[b].zaman || 0); }).forEach(function(id){
       var b = bildirimler[id]; if (!b || gor[id] || !(b.zaman <= simdi) || simdi - b.zaman > 7 * 86400000) return;
@@ -552,6 +559,20 @@
     gizliOnb[ad] = p; return p;
   };
 
+  /* ── GÜNLÜK KULLANIM SAYACI (ör. Hayal Motoru'nda günlük yapay zekâ hakkı): kullanim/<uygulama>/<uid> = { gun, n }.
+        Gün sunucu gününe eşit olmak zorunda, sayı yalnızca 1 artar, silinemez (kural). Cihaz saati ya da tarayıcı verisini
+        silmek hakkı yenilemez. B.kullanimArtir() → Promise<bugünkü sayı | null (bağlantı yok)>; B.kullanim() yalnız okur. ── */
+  var gunNo = function(){ return Math.floor((B.simdi() + 108e5) / 864e5); };
+  B.kullanim = function(){
+    return B.hazir.then(function(o){ if (!o || !o.uid || !db) return null;
+      return sure(ref('kullanim/' + UYG + '/' + o.uid).once('value'), 8000).then(function(sn){ var v = sn.val(); return v && v.gun === gunNo() ? v.n : 0; }); }).catch(function(){ return null; });
+  };
+  B.kullanimArtir = function(){
+    return B.hazir.then(function(o){ if (!o || !o.uid || !db) return null; var g = gunNo(), son = null;
+      return sure(ref('kullanim/' + UYG + '/' + o.uid).transaction(function(v){ son = v && v.gun === g ? { gun: g, n: (Number(v.n) || 0) + 1 } : { gun: g, n: 1 }; return son; }), 8000)
+        .then(function(r){ return r && r.committed ? son.n : null; }); }).catch(function(){ return null; });
+  };
+
   /* ── uygulamaya açık arayüz ── */
   B.ekran = function(ad){ ekranAdi = String(ad || ''); if (cevRef) cevRef.update({ ekran: ekranAdi.slice(0, 60), t: firebase.database.ServerValue.TIMESTAMP }).catch(function(){}); };
   B.cikis = function(){
@@ -569,6 +590,7 @@
     ayarUygula();
     firebaseHazirla().then(function(){
       ayarDinle(); ozelDinle();
+      db.ref('.info/serverTimeOffset').on('value', function(sn){ var v = Number(sn.val()); if (isFinite(v)) srvFark = v; }, function(){});
       return new Promise(function(r){ var bit = auth.onAuthStateChanged(function(u){ bit(); r(u); }); });
     }).then(function(u){
       var adK = ls.al('ad'), prK = ls.al('profil');
