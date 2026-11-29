@@ -60,6 +60,23 @@ function apkBilgi(buf){
     return { paket: pk || '', surum: vn || '', minSdk: +sdk || 0 };
   } finally { fs.unlinkSync(dosya); }
 }
+/* GÜNCELLEME KURALI DENETİMİ (2026-11-29, kullanıcı: "başka bir sohbetten ya da başka bir yapay zekâdan yeni bir uygulama
+   geliştirildiğinde de bu sistemle çalışacak"). Kural: uygulama GitHub'daki (ya da başka sunucudaki) yeni derlemeye bakıp güncelleme
+   İSTEMEZ; yalnızca Uygulama Merkezi'nde onaylanan sürüme bakar (uygulama-merkezi/guncelleme/surumler.json ya da guncelle.js).
+   APK'nın kodunda (classes*.dex) ve sayfalarında (assets/) bu bağlantı yoksa sürüm YAYINLANMAZ; sebebi yönetim paneline ve
+   geliştirici ekranına düşer. Bkz. uygulama-merkezi/KURALLAR.md ve sablon/. Uygulama Merkezi'nin kendi uygulamaları muaftır. */
+function uyumDenetle(buf, paket){
+  if(/^com\.azat\.uygulamamerkezi/.test(paket || '')) return null;
+  const dosya = path.join(os.tmpdir(), 'uyum-' + Date.now() + '.apk'); fs.writeFileSync(dosya, buf);
+  try{
+    let icerik = Buffer.alloc(0);
+    try{ icerik = execFileSync('unzip', ['-p', dosya, 'classes*.dex', 'assets/*'], { maxBuffer: 1 << 30 }); }catch(e){ icerik = Buffer.from(e.stdout || ''); }
+    const metin = icerik.toString('latin1');
+    if(/guncelleme\/surumler\.json|uygulama-merkezi\/guncelle\.js/.test(metin)) return null;
+    return 'Güncelleme kuralına uymuyor: uygulama yeni sürümü Uygulama Merkezi\'nin onayından (guncelleme/surumler.json) okumuyor. ' +
+      'Bu yüzden yayınlanmadı. Uygulamaya Uygulama Merkezi deposundaki sablon/android/Magaza.java eklenmeli (bkz. KURALLAR.md).';
+  } finally { try{ fs.unlinkSync(dosya); }catch(e){} }
+}
 const SDK_ANDROID = { 21: '5.0', 22: '5.1', 23: '6.0', 24: '7.0', 25: '7.1', 26: '8.0', 27: '8.1', 28: '9', 29: '10', 30: '11', 31: '12', 32: '12L', 33: '13', 34: '14', 35: '15', 36: '16' };
 const mb = (n) => (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
 
@@ -122,6 +139,7 @@ async function sabitleIsle(db){
       const buf = Buffer.from(await r.arrayBuffer());
       if(buf.length > 150 * 1048576) throw new Error('APK 150 MB\'tan büyük.');
       const b = apkBilgi(buf); if(!b.paket) throw new Error('Kaynak dosya geçerli bir APK değil.');
+      const uyum = uyumDenetle(buf, b.paket); if(uyum) throw new Error(uyum);
       const ms = Date.now(), on = `s-${AP}${guvenli(kod)}-${guvenli(app)}-`;
       const a = await apkYukle(on + ms + '.apk', buf);
       const sonuc = { durum: 'tamam', url: a.browser_download_url, ms, boyut: buf.length, size: mb(buf.length), surum: b.surum, paket: b.paket, minAndroid: SDK_ANDROID[b.minSdk] || '', t: ms };
