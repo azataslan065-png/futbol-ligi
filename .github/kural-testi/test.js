@@ -2,7 +2,7 @@
 // Kapsam: V1.4.0 2. hafta sahiplik kuralları (test/ alt ağacı) + kökün eski davranışının bozulmadığı.
 const fs = require('fs');
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
-const { ref, set, update, get, remove, runTransaction, serverTimestamp } = require('firebase/database');
+const { ref, set, update, get, remove, runTransaction, serverTimestamp, increment } = require('firebase/database');
 
 (async () => {
   const env = await initializeTestEnvironment({
@@ -238,6 +238,38 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp } = requi
   await bek('YT: test oyun ayarı oturumsuz okunur', true, () => get(ref(env.unauthenticatedContext().database(), 'test/uygulamaOzel/hayal-motoru')));
   await bek('YT: yönetici ayar geçmişi yazar', true, () => set(ref(admin, 'uygulamaOzelGecmis/haykir/x1'), { t: 1, degisen: { canSayisi: [3, 5] } }));
   await bek('YT: oyuncu ayar geçmişini okuyamaz', false, () => get(ref(ali, 'uygulamaOzelGecmis/haykir')));
+  // KÖK ORTAK HESAP (oyunlar köke alınırken): kimlik bağı yalnızca kendi e-postasıyla
+  await env.withSecurityRulesDisabled(c => set(ref(c.database(), 'userProfiles/v_kokali'), { name: 'KökAli', authEposta: 'kokali@saha-lig.app' }));
+  await bek('KK: kök kimlik bağı kendi e-postasıyla', true, () => set(ref(k('UK', 'kokali@saha-lig.app'), 'kimlik/UK'), { p: 'v_kokali', ts: 1 }));
+  await bek('KK: kök kimlik başkasının profiline bağlanamaz', false, () => set(ref(k('UZ', 'z@saha-lig.app'), 'kimlik/UZ'), { p: 'v_kokali', ts: 1 }));
+  // PARA KANITI (2026-11-30-G): para yalnızca geçerli kanıtla artar
+  await env.withSecurityRulesDisabled(async (c) => { const db = c.database();
+    await set(ref(db, 'test/kimlik/UC'), { p: 'v_can' }); await set(ref(db, 'test/userProfiles/v_can'), { name: 'Can', authUid: 'UC', authEposta: 'can@saha-lig.app' });
+    await set(ref(db, 'test/kullanicilar/v_can'), { para: 0, durum: 'onayli' });
+    await set(ref(db, 'test/globalAdminSettings/ekonomi'), { ai: { galibiyet: 30, beraberlik: 10, maglubiyet: 5 } });
+    await set(ref(db, 'test/oyuncuHavuzu/o1/satisIlan'), { fiyat: 40, bitis: Date.now() - 1000 }); });
+  const can = k('UC', 'can@saha-lig.app'), gNo = Math.floor((Date.now() + 10800000) / 86400000);
+  await bek('PK: oyuncu parasını doğrudan artıramaz', false, () => set(ref(can, 'test/kullanicilar/v_can/para'), 100000));
+  await bek('PK: başkasının parasına yazılamaz', false, () => set(ref(ali, 'test/kullanicilar/v_can/para'), 0));
+  await bek('PK: kanıtsız artış reddedilir', false, () => update(ref(can, 'test/kullanicilar/v_can'), { para: increment(500), paraKanit: { tur: 'gunluk', ref: 'x', tutar: 500, ts: serverTimestamp() } }));
+  await bek('PK: günlük ödül (kayıt + para + kanıt)', true, () => update(ref(can, 'test/kullanicilar/v_can'), { gunluk: { son: 'b', gun: gNo, seri: 1, tutar: 50, ts: serverTimestamp() }, 'kazancKayit/gunluk_b': { tur: 'gunluk', tutar: 50, ts: 1 }, para: increment(50), paraKanit: { tur: 'gunluk', ref: 'gunluk_b', tutar: 50, ts: serverTimestamp() } }));
+  await bek('PK: harcama (azaltma) serbest', true, () => set(ref(can, 'test/kullanicilar/v_can/para'), 40));
+  await bek('PK: maç kaydı', true, () => update(ref(can, 'test/kullanicilar/v_can'), { 'macGecmisi/ai_1': { tur: 'ai', ben: 2, rak: 0, ts: Date.now() }, sonMac: serverTimestamp() }));
+  await bek('PK: maç ödülü ekonomi tutarıyla', true, () => update(ref(can, 'test/kullanicilar/v_can'), { 'kazancKayit/ai_1': { tur: 'ai', tutar: 30, ts: 1 }, para: increment(30), paraKanit: { tur: 'ai', ref: 'ai_1', tutar: 30, ts: serverTimestamp() } }));
+  await bek('PK: aynı maç ikinci kez ödenmez', false, () => update(ref(can, 'test/kullanicilar/v_can'), { 'kazancKayit/ai_1': { tur: 'ai', tutar: 30, ts: 2 }, para: increment(30), paraKanit: { tur: 'ai', ref: 'ai_1', tutar: 30, ts: serverTimestamp() } }));
+  await bek('PK: maç ödülü fazla tutarla reddedilir', false, async () => { await env.withSecurityRulesDisabled(c => set(ref(c.database(), 'test/kullanicilar/v_can/macGecmisi/ai_2'), { tur: 'ai', ben: 3, rak: 0, ts: Date.now() }));
+    return update(ref(can, 'test/kullanicilar/v_can'), { 'kazancKayit/ai_2': { tur: 'ai', tutar: 999, ts: 1 }, para: increment(999), paraKanit: { tur: 'ai', ref: 'ai_2', tutar: 999, ts: serverTimestamp() } }); });
+  await bek('PK: yenilgide galibiyet tutarı alınamaz', false, async () => { await env.withSecurityRulesDisabled(c => set(ref(c.database(), 'test/kullanicilar/v_can/macGecmisi/ai_3'), { tur: 'ai', ben: 0, rak: 2, ts: Date.now() }));
+    return update(ref(can, 'test/kullanicilar/v_can'), { 'kazancKayit/ai_3': { tur: 'ai', tutar: 30, ts: 1 }, para: increment(30), paraKanit: { tur: 'ai', ref: 'ai_3', tutar: 30, ts: serverTimestamp() } }); });
+  await bek('PK: olmayan maç için ödül alınamaz', false, () => update(ref(can, 'test/kullanicilar/v_can'), { 'kazancKayit/yok': { tur: 'ai', tutar: 30, ts: 1 }, para: increment(30), paraKanit: { tur: 'ai', ref: 'yok', tutar: 30, ts: serverTimestamp() } }));
+  await bek('PK: günlük görev ödülü', true, () => update(ref(can, 'test/kullanicilar/v_can'), { 'gorev/d1_g_oyna2': { ts: serverTimestamp(), odul: 60 }, 'gorevSon/g_oyna2': { gun: gNo, hafta: Math.floor((gNo + 3) / 7) }, para: increment(60), paraKanit: { tur: 'gorev', ref: 'g_oyna2', d: 'gun', tutar: 60, ts: serverTimestamp() } }));
+  await bek('PK: aynı görev aynı gün ikinci kez alınamaz', false, () => update(ref(can, 'test/kullanicilar/v_can'), { 'gorev/d2_g_oyna2': { ts: serverTimestamp(), odul: 60 }, 'gorevSon/g_oyna2': { gun: gNo, hafta: Math.floor((gNo + 3) / 7) }, para: increment(60), paraKanit: { tur: 'gorev', ref: 'g_oyna2', d: 'gun', tutar: 60, ts: serverTimestamp() } }));
+  await bek('PK: görev ödülü sınır üstü reddedilir', false, () => update(ref(can, 'test/kullanicilar/v_can'), { 'gorevSon/g_kazan1': { gun: gNo, hafta: Math.floor((gNo + 3) / 7) }, para: increment(5000), paraKanit: { tur: 'gorev', ref: 'g_kazan1', d: 'gun', tutar: 5000, ts: serverTimestamp() } }));
+  await bek('PK: başarım bir kez', true, () => update(ref(can, 'test/kullanicilar/v_can'), { 'basarim/ilkGalibiyet': { ts: serverTimestamp(), odul: 100 }, 'gorevSon/ilkGalibiyet': { gun: gNo, hafta: Math.floor((gNo + 3) / 7) }, para: increment(100), paraKanit: { tur: 'basarim', ref: 'ilkGalibiyet', d: 'kalici', tutar: 100, ts: serverTimestamp() } }));
+  await bek('PK: başarım ikinci kez alınamaz', false, () => update(ref(can, 'test/kullanicilar/v_can'), { 'gorevSon/ilkGalibiyet': { gun: gNo, hafta: Math.floor((gNo + 3) / 7) }, para: increment(100), paraKanit: { tur: 'basarim', ref: 'ilkGalibiyet', d: 'kalici', tutar: 100, ts: serverTimestamp() } }));
+  await bek('PK: satış parası (oyuncu elden çıkar)', true, () => update(ref(ali, 'test'), { 'oyuncuHavuzu/o1/sahip': null, 'oyuncuHavuzu/o1/satisIlan': null, 'oyuncuHavuzu/o1/satista': false, 'kullanicilar/v_ali/para': increment(40), 'kullanicilar/v_ali/paraKanit': { tur: 'satis', ref: 'o1', tutar: 40, ts: serverTimestamp() } }));
+  await bek('PK: satılmamış oyuncu için para alınamaz', false, () => update(ref(veli, 'test/kullanicilar/v_veli'), { para: increment(40), paraKanit: { tur: 'satis', ref: 'o2', tutar: 40, ts: serverTimestamp() } }));
+  await bek('PK: yönetici para verebilir', true, () => set(ref(admin, 'test/kullanicilar/v_can/para'), 5000));
   // SAAT HİLESİ (2026-11-30-E): sunucu günü denetimi
   const bugunNo = Math.floor((Date.now() + 10800000) / 86400000);
   await bek('SH: günlük ödül bugünün sunucu günüyle yazılır', true, () => set(ref(ali, 'test/kullanicilar/v_ali/gunluk'), { son: 'x', gun: bugunNo, seri: 1, tutar: 50, ts: serverTimestamp() }));
@@ -247,7 +279,9 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp } = requi
   await bek('SH: sahte seri reddedilir', false, () => set(ref(veli, 'test/kullanicilar/v_veli/gunluk'), { son: 'x', gun: bugunNo, seri: 7, tutar: 110, ts: serverTimestamp() }));
   await bek('SH: dünden devam eden seri kabul', true, async () => { await env.withSecurityRulesDisabled(c => set(ref(c.database(), 'test/kullanicilar/v_veli/gunluk'), { son: 'd', gun: bugunNo - 1, seri: 3, tutar: 70, ts: 1 })); return set(ref(veli, 'test/kullanicilar/v_veli/gunluk'), { son: 'x', gun: bugunNo, seri: 4, tutar: 80, ts: serverTimestamp() }); });
   await bek('SH: ileri tarihli maç kaydı reddedilir', false, () => set(ref(ali, 'test/kullanicilar/v_ali/macGecmisi/m1'), { tur: 'ai', ben: 1, rak: 0, ts: Date.now() + 86400000 }));
-  await bek('SH: şimdiki maç kaydı kabul', true, () => set(ref(ali, 'test/kullanicilar/v_ali/macGecmisi/m2'), { tur: 'ai', ben: 1, rak: 0, ts: Date.now() }));
+  await bek('SH: şimdiki maç kaydı kabul (sonMac ile)', true, () => update(ref(ali, 'test/kullanicilar/v_ali'), { 'macGecmisi/m2': { tur: 'ai', ben: 1, rak: 0, ts: Date.now() }, sonMac: serverTimestamp() }));
+  await bek('SH: sonMac olmadan maç kaydı reddedilir', false, () => set(ref(ali, 'test/kullanicilar/v_ali/macGecmisi/m3'), { tur: 'ai', ben: 1, rak: 0, ts: Date.now() }));
+  await bek('SH: 60 sn dolmadan ikinci maç kaydı reddedilir', false, () => update(ref(ali, 'test/kullanicilar/v_ali'), { 'macGecmisi/m4': { tur: 'ai', ben: 1, rak: 0, ts: Date.now() }, sonMac: serverTimestamp() }));
   await bek('SH: başkasının günlük ödülü yazılamaz', false, () => set(ref(ali, 'test/kullanicilar/v_veli/gunluk'), { son: 'x', gun: bugunNo, seri: 1, ts: serverTimestamp() }));
   await bek('SH: skor bir seferde 5000 üstü artamaz', false, () => set(ref(veli, 'skor/haykir/tum/UV'), { puan: 999999, t: serverTimestamp() }));
   await bek('SH: skor cihaz saatiyle yazılamaz', false, () => set(ref(veli, 'skor/haykir/tum/UV'), { puan: 10, t: Date.now() + 86400000 }));

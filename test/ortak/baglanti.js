@@ -161,7 +161,7 @@
     if ($('bgDevam')) { $('bgDevam').onclick = adDevam; $('bgAd').onkeydown = function(e){ if (e.key === 'Enter') adDevam(); }; setTimeout(function(){ try { $('bgAd').focus(); } catch (e) {} }, 50); }
     if ($('bgGiris')) { $('bgGiris').onclick = sifreDevam; ['bgSifre', 'bgSifre2'].forEach(function(i){ if ($(i)) $(i).onkeydown = function(e){ if (e.key === 'Enter') sifreDevam(); }; }); setTimeout(function(){ try { $('bgSifre').focus(); } catch (e) {} }, 50); }
     if ($('bgMisafir')) $('bgMisafir').onclick = misafir;
-    if ($('bgGeri')) $('bgGeri').onclick = function(){ durum.adim = 'ad'; ciz(); };
+    if ($('bgGeri')) $('bgGeri').onclick = function(){ durum.adim = 'ad'; durum.eski = false; ciz(); };
     if ($('bgGeri2')) $('bgGeri2').onclick = function(){ durum.adim = 'ad'; ciz(); };
     if ($('bgCevrimdisi')) $('bgCevrimdisi').onclick = function(){ bitir({ ad: ls.al('ad') || 'Oyuncu', misafir: true, cevrimdisi: true }); };
     if ($('bgTekrar')) $('bgTekrar').onclick = basla;
@@ -187,6 +187,7 @@
       if (v && v.name) durum.ad = String(v.name);   // görünen ad hesaptaki addır (yazılış farkı önemsiz)
       if (!v) durum.adim = 'yeni';
       else if (v.authEposta) durum.adim = 'sifre';
+      else if ((v.password || v.tempPassword) && !TEST) { durum.adim = 'sifre'; durum.eski = true; }   // kök: Puan Tablosu'nun eski şifresiyle giriş, hesap burada yeni sisteme taşınır
       else if (v.password || v.tempPassword) durum.adim = 'tasinmamis';
       else durum.adim = 'yeni';      // şifresiz eski kayıt: şifre belirlenerek yeni sisteme alınır
       ciz();
@@ -200,7 +201,11 @@
     if (s2El && s2El.value !== s1) return hata('Şifreler aynı değil.');
     mesgul(true);
     var kalici = auth.setPersistence(hatirla ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION).catch(function(){});
-    var is = durum.adim === 'yeni' ? kalici.then(function(){ return olustur(s1); }) : kalici.then(function(){ return girisYap(s1); });
+    var is = durum.adim === 'yeni' ? kalici.then(function(){ return olustur(s1); })
+      : durum.eski ? kalici.then(function(){   // eski (taşınmamış) hesap: şifre Puan Tablosu'ndaki şifreyle aynıysa ortak hesap açılır
+          var k = durum.kayit || {}; if (s1 !== String(k.password == null ? '' : k.password) && s1 !== String(k.tempPassword == null ? '' : k.tempPassword)) throw { code: 'wrong-password' };
+          return olustur(s1); })
+      : kalici.then(function(){ return girisYap(s1); });
     is.then(function(){ mesgul(false); }, function(e){
       mesgul(false); var k = String((e && (e.code || e.message)) || '');
       hata(/wrong-password|invalid-credential|invalid-login|user-not-found/.test(k) ? 'Şifre yanlış.' : /network|zaman-asimi/.test(k) ? 'Bağlanılamadı, internetini kontrol et.' :

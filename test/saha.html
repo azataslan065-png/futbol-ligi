@@ -7115,7 +7115,8 @@ window._sahaEkonomi = { galibiyet:50, beraberlik:10, maglubiyet:0 };
     }, function(err){ DiagSaha('ekonomiOkuma', err, { tur:'veri', anlami:'Maç kazancı tutarları okunamadı; varsayılanlar kullanılıyor.' }); });
   }catch(e){ setTimeout(ekonomiDinle, 1500); }
 })();
-function sahaMacKazanciOde(tur, anahtar, benGol, rakipGol){
+function sahaMacKazanciOde(tur, anahtar, benGol, rakipGol){ var _a = arguments; setTimeout(function(){ sahaMacKazanciOde2.apply(null, _a); }, 0); }
+function sahaMacKazanciOde2(tur, anahtar, benGol, rakipGol){
   try{
     if(!fbHazir || !fbDb || !benimUid || !kayitliMi() || !anahtar) return;
     var e0 = window._sahaEkonomi || {};
@@ -7127,13 +7128,22 @@ function sahaMacKazanciOde(tur, anahtar, benGol, rakipGol){
     var tutar = Math.max(0, Math.floor(Number(e[durum]) || 0));
     var ad = { galibiyet:'Galibiyet', beraberlik:'Beraberlik', maglubiyet:'Mağlubiyet' }[durum];
     if(!tutar) return;
-    var kayit = fbDb.ref('kullanicilar/' + benimUid + '/kazancKayit/' + anahtar);
-    kayit.transaction(function(cur){ return cur ? undefined : { tur:tur, sonuc:durum, tutar:tutar, ts:Date.now() }; })
-      .then(function(r){
-        if(!r.committed) return;                       // bu maç zaten ödenmiş
-        return fbDb.ref('kullanicilar/' + benimUid + '/para').transaction(function(p){ return (Number(p)||0) + tutar; })
-          .then(function(){ mesaj('+' + tutar + ' SL', ad + ' · ' + (tur === 'lig' ? 'lig maçı' : tur === 'ai' ? 'yapay zekâ maçı' : 'arkadaş maçı'), 2600); });
-      })
+    /* PARA KANITI (2026-11-30-G, kullanıcı: "kalan açıkları gider"). KÖK SEBEP: oyuncu kendi parasını konsoldan istediği değere
+       yazabiliyordu. Artık kural, paranın ARTMASINA yalnızca aynı yazımdaki geçerli kanıtla (paraKanit) izin verir: maç ödülünde
+       maç kaydı (macGecmisi) var olmalı, tutar yöneticinin ekonomi ayarındaki tutara eşit olmalı ve bu maç daha önce ödenmemiş
+       olmalı. Maç kaydı da en az 60 sn arayla açılabilir (sonMac). Bu yüzden ödeme, maç kaydı yazıldıktan SONRA yapılır. */
+    var anK = String(anahtar).replace(/[.#$\[\]\/]/g, '_');
+    Promise.resolve(window._sahaGecmisP && window._sahaGecmisP[anK]).then(function(){
+      if(!(benimKayit && benimKayit.macGecmisi && benimKayit.macGecmisi[anK])) return;   // maç kaydı yoksa kural zaten reddeder
+      return fbDb.ref('kullanicilar/' + benimUid + '/kazancKayit/' + anK).once('value').then(function(sn){
+        if(sn.exists()) return;                        // bu maç zaten ödenmiş
+        var g = {}, P = 'kullanicilar/' + benimUid + '/';
+        g[P + 'kazancKayit/' + anK] = { tur:tur, sonuc:durum, tutar:tutar, ts:Date.now() };
+        g[P + 'para'] = firebase.database.ServerValue.increment(tutar);
+        g[P + 'paraKanit'] = { tur:tur, ref:anK, tutar:tutar, ts:firebase.database.ServerValue.TIMESTAMP };
+        return fbDb.ref().update(g).then(function(){ mesaj('+' + tutar + ' SL', ad + ' · ' + (tur === 'lig' ? 'lig maçı' : tur === 'ai' ? 'yapay zekâ maçı' : 'arkadaş maçı'), 2600); });
+      });
+    })
       .catch(function(err){ DiagSaha('macKazanci', err, { tur:tur, tutar:tutar,
         anlami:'Maç kazancı yatırılamadı.', oneri:'kullanicilar/{uid}/para ve kazancKayit yazma kuralını denetleyin.' }); });
   }catch(e){ _sessiz(e, 'sahaMacKazanciOde', 'saha_ag'); }
@@ -16329,8 +16339,15 @@ function sahaMacGecmisYaz(tur, anahtar, ben, rak, rakipAd, benTaraf){
     try{ var _bs = window._sahaMacBasTs; if(_bs) k.sure = Math.round((Date.now() - _bs) / 1000); }catch(e){}   // maç süresi (sn) - yönetici şüpheli sonuç taraması (B45)
     if(window._sahaAktifFikstur) k.ev = !!window._sahaAktifFikstur.benTarafHome;
     var yol = 'kullanicilar/' + benimUid + '/macGecmisi/' + String(anahtar).replace(/[.#$\[\]\/]/g, '_');
-    fbDb.ref(yol).transaction(function(cur){ return cur ? undefined : k; })
-      .then(function(r){ if(r && r.committed && (tur === 'lig' || tur === 'arkadas')) sahaUyumArtir(); return r; })
+    var anK = String(anahtar).replace(/[.#$\[\]\/]/g, '_');
+    window._sahaGecmisP = window._sahaGecmisP || {};
+    var _p = fbDb.ref(yol).once('value').then(function(sn){
+        if(sn.exists()) return { committed:false };
+        var g = {}; g[yol] = k; g['kullanicilar/' + benimUid + '/sonMac'] = firebase.database.ServerValue.TIMESTAMP;   // kural: maç kayıtları arası en az 60 sn
+        return fbDb.ref().update(g).then(function(){ return { committed:true }; });
+      });
+    window._sahaGecmisP[anK] = _p.then(function(r){ if(r && r.committed){ try{ (benimKayit.macGecmisi = benimKayit.macGecmisi || {})[anK] = k; }catch(e){} } }, function(){});
+    _p.then(function(r){ if(r && r.committed && (tur === 'lig' || tur === 'arkadas')) sahaUyumArtir(); return r; })
       .then(function(r){ if(r && r.committed){ try{ (benimKayit.macGecmisi = benimKayit.macGecmisi || {})[String(anahtar).replace(/[.#$\[\]\/]/g, '_')] = k; }catch(e){} setTimeout(function(){ try{ sahaBasarimKontrol(); }catch(e){} try{ gorevBildir(); }catch(e){} }, 1500); } })
       .catch(function(err){ DiagSaha('macGecmisi', err, { anlami:'Maç geçmişine yazılamadı.' }); });
   }catch(e){ _sessiz(e, 'sahaMacGecmisYaz', 'saha_ag'); }
@@ -16493,13 +16510,23 @@ function gorevOdulAl(id){
     if(!x || !x.tamam || x.alindi) return;
     var od = x.g.odul, kalici = x.g.d === 'kalici';
     var yol = 'kullanicilar/' + benimUid + (kalici ? '/basarim/' + x.g.id : '/gorev/' + x.anahtar);
-    fbDb.ref(yol).transaction(function(cur){ return cur ? undefined : { ts:Date.now(), odul:od }; })
-      .then(function(r){
-        if(!r || !r.committed){ sahaBildir('Bu görevin ödülü zaten alınmış'); return; }
-        var hed = kalici ? 'basarim' : 'gorev';
-        benimKayit[hed] = Object.assign({}, benimKayit[hed] || {}); benimKayit[hed][kalici ? x.g.id : x.anahtar] = { ts:Date.now(), odul:od };
-        return _sahaOdulYatir((kalici ? 'basarim_' : 'gorev_') + x.anahtar, kalici ? 'basarim' : 'gorev', od, x.g.ad)
-          .then(function(){ sahaBildir(GOREV_OLCUT[x.g.olcut].ik + ' ' + x.g.ad + ' · +' + od + ' SL'); sayLigCiz(); });
+    // (2026-11-30-G) tek atomik yazım: görev kaydı + görevin son alındığı gün/hafta (gorevSon, kural: günlük görev günde,
+    // haftalık haftada bir, başarım bir kez) + para + kanıt. Kural tutarı yöneticinin görev ödülüyle sınırlar.
+    fbDb.ref(yol).once('value').then(function(sn){
+        if(sn.exists()){ sahaBildir('Bu görevin ödülü zaten alınmış'); return; }
+        var P = 'kullanicilar/' + benimUid + '/', g = {}, gn = _gunNoTR(), tur = kalici ? 'basarim' : 'gorev';
+        g[yol] = { ts:firebase.database.ServerValue.TIMESTAMP, odul:od };
+        g[P + 'gorevSon/' + x.g.id] = { gun:gn, hafta:Math.floor((gn + 3) / 7) };
+        if(od > 0){
+          g[P + 'kazancKayit/' + tur + '_' + (x.anahtar || x.g.id)] = { tur:tur, sonuc:x.g.ad, tutar:od, ts:Date.now() };
+          g[P + 'para'] = firebase.database.ServerValue.increment(od);
+          g[P + 'paraKanit'] = { tur:tur, ref:x.g.id, d:x.g.d, tutar:od, ts:firebase.database.ServerValue.TIMESTAMP };
+        }
+        return fbDb.ref().update(g).then(function(){
+          var hed = kalici ? 'basarim' : 'gorev';
+          benimKayit[hed] = Object.assign({}, benimKayit[hed] || {}); benimKayit[hed][kalici ? x.g.id : x.anahtar] = { ts:Date.now(), odul:od };
+          sahaBildir(GOREV_OLCUT[x.g.olcut].ik + ' ' + x.g.ad + ' · +' + od + ' SL'); sayLigCiz();
+        });
       }).catch(function(e){ DiagSaha('gorevOdul', e, { anlami:'Görev ödülü yazılamadı.' }); sahaBildir('Ödül alınamadı'); });
   }catch(e){ _sessiz(e, 'gorevOdulAl', 'saha_ag'); }
 }
@@ -16519,17 +16546,25 @@ function sahaGunlukOdulKontrol(){
     if(benimKayit.gunluk && benimKayit.gunluk.son === bugun){ _gunlukDenendi = bugun; return; }
     _gunlukDenendi = bugun;
     var A = gunlukAyar(), sonuc = null;
-    fbDb.ref('kullanicilar/' + benimUid + '/gunluk').transaction(function(cur){
+    // (2026-11-30-G) tek atomik yazım: günlük kayıt + para + kanıt (kural: aynı yazımda günlük kayıt bugünün sunucu günüyle yazılmalı)
+    fbDb.ref('kullanicilar/' + benimUid + '/gunluk').once('value').then(function(sn){ var cur = sn.val(), yeni = (function(){
       if(cur && cur.son === bugun) return;          // bugün alınmış
-      var gn = _gunNoTR(), dun = cur && (cur.gun === gn - 1 || (cur.gun == null && cur.son === _bugunTR(-1)));
+      var gn = _gunNoTR(), dun = cur && cur.gun === gn - 1;   // eski kayıtta (gun yok) seri bir kez 1'den başlar: kural seriyi sunucu günüyle denetler
       if(cur && cur.gun === gn) return;
       var seri = dun ? (Number(cur.seri) || 0) + 1 : 1;
       var tutar = A.taban + A.artis * (Math.min(seri, A.gun) - 1);
       sonuc = { seri:seri, tutar:tutar };
       return { son:bugun, gun:gn, seri:seri, tutar:tutar, ts:firebase.database.ServerValue.TIMESTAMP };
-    }).then(function(r){
-      if(!r || !r.committed || !sonuc) return;
-      return _sahaOdulYatir('gunluk_' + bugun, 'gunluk', sonuc.tutar, sonuc.seri + '. gün').then(function(){
+    })();
+      if(!yeni) return;
+      var P = 'kullanicilar/' + benimUid + '/', g = {};
+      g[P + 'gunluk'] = yeni;
+      if(sonuc.tutar > 0){
+        g[P + 'kazancKayit/gunluk_' + bugun] = { tur:'gunluk', sonuc:sonuc.seri + '. gün', tutar:sonuc.tutar, ts:Date.now() };
+        g[P + 'para'] = firebase.database.ServerValue.increment(sonuc.tutar);
+        g[P + 'paraKanit'] = { tur:'gunluk', ref:'gunluk_' + bugun, tutar:sonuc.tutar, ts:firebase.database.ServerValue.TIMESTAMP };
+      }
+      return fbDb.ref().update(g).then(function(){
         setTimeout(function(){ sahaBildir(' Günlük giriş ödülü · ' + sonuc.seri + '. gün · +' + sonuc.tutar + ' SL', 4200); }, 1200);
       });
     }).catch(function(err){ _gunlukDenendi = ''; DiagSaha('gunlukOdul', err, { anlami:'Günlük ödül yatırılamadı.' }); });
@@ -17108,7 +17143,8 @@ function satisIlanlariniTamamla(){
       // oyuncunun bu kulüpteki geçmişi silinir; geri alındığında temiz başlar.
       ['maclar','alisFiyat','katilimKaybi'].forEach(function(a){ g['oyuncuHavuzu/'+id+'/'+a] = null; });
       g['oyuncuHavuzu/'+id+'/macSayisi'] = 0; g['oyuncuHavuzu/'+id+'/puanToplam'] = 0;
-      g['kullanicilar/'+benimUid+'/para'] = firebase.database.ServerValue.increment(Number(ilan.fiyat)||0);
+      if(Number(ilan.fiyat) > 0){ g['kullanicilar/'+benimUid+'/para'] = firebase.database.ServerValue.increment(Number(ilan.fiyat)||0);
+        g['kullanicilar/'+benimUid+'/paraKanit'] = { tur:'satis', ref:String(id), tutar:Number(ilan.fiyat), ts:firebase.database.ServerValue.TIMESTAMP }; }   // (2026-11-30-G) kural: oyuncu bu yazımda elden çıkmalı, tutar ilan fiyatı
       try{ g['kullanicilar/'+benimUid+'/harcamaKayit/'+fbDb.ref().push().key] = { tur:'satis', tutar:Number(ilan.fiyat)||0, oyuncu:String(o.ad||'').slice(0,40), ts:Date.now() }; }catch(e){}   // (2026-10-09-O) sunucu tarafı artırma
       g['kullanicilar/'+benimUid+'/kadro/ilk11'] = ilk11.map(function(x){ return x === id ? '' : x; });
       g['kullanicilar/'+benimUid+'/kadro/yedek'] = yedek.filter(function(x){ return x !== id; });
@@ -18129,10 +18165,13 @@ function _artirmaOdemeTahsil(id){
   var o = magazaHavuz[id], od = o && o.artirma && o.artirma.odeme;
   if(!od || od.u !== benimUid || od.durum !== 'bekliyor') return;
   window._artTahsil = window._artTahsil || {}; if(window._artTahsil[id]) return; window._artTahsil[id] = true;
-  fbDb.ref('oyuncuHavuzu/' + id + '/artirma/odeme/durum').transaction(function(d){ return d === 'bekliyor' ? 'odendi' : undefined; }).then(function(r){
-    if(!r.committed) return;
+  // (2026-11-30-G) tek atomik yazım: ödeme 'odendi' + para + kanıt (kural: ödeme bu yazımda 'bekliyor' → 'odendi' olmalı)
+  fbDb.ref('oyuncuHavuzu/' + id + '/artirma/odeme/durum').once('value').then(function(sn){
+    if(sn.val() !== 'bekliyor') return;
     var g = {}, tutar = Number(od.tutar) || 0;
+    g['oyuncuHavuzu/' + id + '/artirma/odeme/durum'] = 'odendi';
     g['kullanicilar/' + benimUid + '/para'] = firebase.database.ServerValue.increment(tutar);
+    g['kullanicilar/' + benimUid + '/paraKanit'] = { tur:'artirma', ref:String(id), tutar:tutar, ts:firebase.database.ServerValue.TIMESTAMP };
     g['kullanicilar/' + benimUid + '/satisKayit/' + fbDb.ref().push().key] = { tur:'artirma', tutar:tutar, oyuncu:String(o.ad || '').slice(0, 40), ts:Date.now() };
     return fbDb.ref().update(g).then(function(){ sahaBildir('⚖ ' + (o.ad || '') + ' açık artırmada satıldı: +' + tutar + ' SL'); });
   }).catch(function(err){ window._artTahsil[id] = false; _sessiz(err, 'artirmaOdemeTahsil', 'saha_ag'); });
@@ -22024,7 +22063,7 @@ function otoKaliteUygula(sv){
 /* ---------- surum ---------- */
 // Puan Tablosu (index.html) ve Admin Paneli (admin.html) ile AYNI deger. Ucu birlikte
 // dagitildigi icin tek surum numarasi kullanilir; guncellerken ucunu de degistirin.
-window.APP_BUILD='2026-11-30-F';try{ /* (2026-11-07-K) ESKİ UYGULAMA KABUĞU: zorunlu güncellemeden önceki APK'lar güncellemeyi günde bir kez denetliyordu. Sayfa eski kabuğu tanır (SahaApp.kabuk yok) ve denetimi hemen başlatır; yeni sürüm zorunlu olarak gösterilir. */ if(window.SahaApp&&typeof SahaApp.kabuk!=='function'&&typeof SahaApp.guncellemeDenetle==='function'){ var _ek=0; try{ _ek=+sessionStorage.getItem('_eskiKabuk')||0; }catch(e){} if(Date.now()-_ek>600000){ try{ sessionStorage.setItem('_eskiKabuk',String(Date.now())); }catch(e){} setTimeout(function(){ try{ SahaApp.guncellemeDenetle(); }catch(e){} },1500); } } }catch(e){}
+window.APP_BUILD='2026-11-30-G';try{ /* (2026-11-07-K) ESKİ UYGULAMA KABUĞU: zorunlu güncellemeden önceki APK'lar güncellemeyi günde bir kez denetliyordu. Sayfa eski kabuğu tanır (SahaApp.kabuk yok) ve denetimi hemen başlatır; yeni sürüm zorunlu olarak gösterilir. */ if(window.SahaApp&&typeof SahaApp.kabuk!=='function'&&typeof SahaApp.guncellemeDenetle==='function'){ var _ek=0; try{ _ek=+sessionStorage.getItem('_eskiKabuk')||0; }catch(e){} if(Date.now()-_ek>600000){ try{ sessionStorage.setItem('_eskiKabuk',String(Date.now())); }catch(e){} setTimeout(function(){ try{ SahaApp.guncellemeDenetle(); }catch(e){} },1500); } } }catch(e){}
 /* (2026-10-31-B, kullanıcı: "V1.4.0 gibi kendin eklediğin etiketleri kaldır, admin zaten giriyor") kendi eklediğim APP_SURUM etiketi kaldırıldı;
    sürüm adlarını yalnızca yöneticinin girdiği sürüm notları gösterir, uygulama yalnızca derleme damgasını (APP_BUILD) yazar. */
 window.sahaSurumYazi = function(){ return (window.APP_SURUM ? 'V' + window.APP_SURUM + ' (' + window.APP_BUILD + ')' : window.APP_BUILD); };
