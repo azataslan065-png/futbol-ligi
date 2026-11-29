@@ -133,7 +133,9 @@ final class Guncelle {
                 // Test: her yeni derleme (sayfa APK'ya gömülü, bkz. Sayfa). Kök: sürüm adı (kok-surum.txt) değişince.
                 boolean yeni = j.optLong("kod", 0) > yerelKod && ad.length() > 0 && url.startsWith("https://") && (BuildConfig.GOMULU || !ad.equals(yerelAd));
                 // (2026-11-28) Mağazadaki uygulamada güncelleme yalnızca yöneticinin onayladığı sürümle gelir (bkz. Magaza.onayliSurum)
-                if (yeni) { Long onay = Magaza.onayliSurum(a); if (onay != null && pi.lastUpdateTime >= onay - 120000) yeni = false; }
+                // (2026-11-29, kullanıcı: "GitHub'da yeni sürüm varsa güncelleme istemeyecek; mağazaya yüklendikten sonra isteyecek") KESİN kural:
+                // mağaza onayı okunamıyorsa ya da uygulama mağazada yoksa da istenmez - GitHub'daki derleme tek başına asla yetmez.
+                if (yeni) { Long onay = Magaza.onayliSurum(a); if (onay == null || onay <= 0 || pi.lastUpdateTime >= onay - 120000) yeni = false; }
                 sp.edit().putLong("son", System.currentTimeMillis()).apply(); tekrarDenendi = false;
                 Teshis.olay("guncelle", (yeni ? "yeni " : "güncel ") + ad, yerelAd + " / " + yerelKod);
                 if (!yeni) { H.post(Guncelle::bekleKapat); if (elle) mesaj(a, "Uygulama güncel (" + yerelAd + "). Yeni sürüm hazırlanıyorsa birkaç dakika sonra yeniden dene."); return; }
