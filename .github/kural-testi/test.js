@@ -247,7 +247,7 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
     await set(ref(db, 'test/kimlik/UC'), { p: 'v_can' }); await set(ref(db, 'test/userProfiles/v_can'), { name: 'Can', authUid: 'UC', authEposta: 'can@saha-lig.app' });
     await set(ref(db, 'test/kullanicilar/v_can'), { para: 0, durum: 'onayli' });
     await set(ref(db, 'test/globalAdminSettings/ekonomi'), { ai: { galibiyet: 30, beraberlik: 10, maglubiyet: 5 } });
-    await set(ref(db, 'test/oyuncuHavuzu/o1/satisIlan'), { fiyat: 40, bitis: Date.now() - 1000 }); });
+    await set(ref(db, 'test/oyuncuHavuzu/o9'), { ad: 'Dokuz', guc: 50, sahip: 'v_ali', satista: false, satisIlan: { fiyat: 40, bitis: Date.now() - 1000 } }); });
   const can = k('UC', 'can@saha-lig.app'), gNo = Math.floor((Date.now() + 10800000) / 86400000);
   await bek('PK: oyuncu parasını doğrudan artıramaz', false, () => set(ref(can, 'test/kullanicilar/v_can/para'), 100000));
   await bek('PK: başkasının parasına yazılamaz', false, () => set(ref(ali, 'test/kullanicilar/v_can/para'), 0));
@@ -267,7 +267,7 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   await bek('PK: görev ödülü sınır üstü reddedilir', false, () => update(ref(can, 'test/kullanicilar/v_can'), { 'gorevSon/g_kazan1': { gun: gNo, hafta: Math.floor((gNo + 3) / 7) }, para: increment(5000), paraKanit: { tur: 'gorev', ref: 'g_kazan1', d: 'gun', tutar: 5000, ts: serverTimestamp() } }));
   await bek('PK: başarım bir kez', true, () => update(ref(can, 'test/kullanicilar/v_can'), { 'basarim/ilkGalibiyet': { ts: serverTimestamp(), odul: 100 }, 'gorevSon/ilkGalibiyet': { gun: gNo, hafta: Math.floor((gNo + 3) / 7) }, para: increment(100), paraKanit: { tur: 'basarim', ref: 'ilkGalibiyet', d: 'kalici', tutar: 100, ts: serverTimestamp() } }));
   await bek('PK: başarım ikinci kez alınamaz', false, () => update(ref(can, 'test/kullanicilar/v_can'), { 'gorevSon/ilkGalibiyet': { gun: gNo, hafta: Math.floor((gNo + 3) / 7) }, para: increment(100), paraKanit: { tur: 'basarim', ref: 'ilkGalibiyet', d: 'kalici', tutar: 100, ts: serverTimestamp() } }));
-  await bek('PK: satış parası (oyuncu elden çıkar)', true, () => update(ref(ali, 'test'), { 'oyuncuHavuzu/o1/sahip': null, 'oyuncuHavuzu/o1/satisIlan': null, 'oyuncuHavuzu/o1/satista': false, 'kullanicilar/v_ali/para': increment(40), 'kullanicilar/v_ali/paraKanit': { tur: 'satis', ref: 'o1', tutar: 40, ts: serverTimestamp() } }));
+  await bek('PK: satış parası (oyuncu elden çıkar)', true, () => update(ref(ali, 'test'), { 'oyuncuHavuzu/o9/sahip': null, 'oyuncuHavuzu/o9/satisIlan': null, 'oyuncuHavuzu/o9/satista': false, 'kullanicilar/v_ali/para': increment(40), 'kullanicilar/v_ali/paraKanit': { tur: 'satis', ref: 'o9', tutar: 40, ts: serverTimestamp() } }));
   await bek('PK: satılmamış oyuncu için para alınamaz', false, () => update(ref(veli, 'test/kullanicilar/v_veli'), { para: increment(40), paraKanit: { tur: 'satis', ref: 'o2', tutar: 40, ts: serverTimestamp() } }));
   await bek('PK: yönetici para verebilir', true, () => set(ref(admin, 'test/kullanicilar/v_can/para'), 5000));
   // SAAT HİLESİ (2026-11-30-E): sunucu günü denetimi
