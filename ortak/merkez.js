@@ -12,6 +12,7 @@
    Adım 3 (madde 17-20): Etkinlikler (takvim, 2 kat puan / turnuva, ödül, katılanlar) · Skorlar (tüm zamanlar / hafta / gün /
      etkinlik, hileli skoru silme, sezonu bitirip arşivleme, kazananları duyurma) · Bildirim (uygulama içi + telefona, zamanlı) ·
      Hatalar (otomatik hata kaydı, geri bildirim, Uygulama Merkezi hata bildirimi ve yorumları; çözüldü, yanıt).
+   Adım 5 (madde 34-36, 40, 41): Kapışma Tablosu ve Uygulama Merkezi yönetimi panelde, geliştirici uygulamaları kontrol odasında.
    Adım 4 (madde 3): yönetim tanımı - uygulamanın yonetim.json dosyasından "Oyun ayarları" sekmesi (aşağıda).
    Oyunlarda karşılığı ortak/baglanti.js'tedir.
    ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
@@ -38,8 +39,8 @@
     { k: 'cizim-atolyesi', tur: 'oyun', ad: 'Çizim Atölyesi', logo: GH + 'cizim-atolyesi/app-icon-192.png', paket: ['com.azat.cizim'], site: GH + 'cizim-atolyesi/' },
     { k: 'kumanda', tur: 'arac', ad: 'Kumanda', logo: GH + 'kumanda/ikon-192.png', paket: ['com.azat.kumanda'], site: GH + 'kumanda/' },
     { k: 'kumbara', tur: 'ozel', ad: 'Kumbara', logo: GH + 'kumbara/icon-192.png', paket: [], site: GH + 'kumbara/' },
-    { k: 'kapisma-tablosu', tur: 'arac', ad: 'Kapışma Tablosu', logo: GH + 'kapisma-tablosu/icon-192.png', paket: [], site: GH + 'kapisma-tablosu/' },
-    { k: 'uygulama-merkezi', tur: 'arac', ad: 'Uygulama Merkezi', logo: GH + 'uygulama-merkezi/icons/icon-192.png', paket: ['com.azat.uygulamamerkezi'], site: UM_SITE }
+    { k: 'kapisma-tablosu', tur: 'arac', ad: 'Kapışma Tablosu', logo: GH + 'kapisma-tablosu/icon-192.png', paket: [], site: GH + 'kapisma-tablosu/', yonetim: GH + 'kapisma-tablosu/' + (TEST ? 'test/' : '') + 'futbol-admin-18e8n7.html' },
+    { k: 'uygulama-merkezi', tur: 'arac', ad: 'Uygulama Merkezi', logo: GH + 'uygulama-merkezi/icons/icon-192.png', paket: ['com.azat.uygulamamerkezi'], site: UM_SITE, yonetim: UM_SITE + 'admin.html' }
   ];
   var bul = function(k){ for (var i = 0; i < APPS.length; i++) if (APPS[i].k === k) return APPS[i]; return null; };
   var R = function(p){ return (window._ptGercekRef || firebase.database().ref.bind(firebase.database()))(p); };
@@ -167,7 +168,7 @@
     r1.on('value', f1, function(){}); r2.on('value', f2, function(){}); r3.on('value', f3, function(){});
     dinleyiciler.push(function(){ r1.off('value', f1); r2.off('value', f2); r3.off('value', f3); });
   }
-  function yukle(){ surumYukle().then(katalogYukle).then(function(){ ciz(); bekleyenBak(); sayilarYukle(); }); canliDinle(); tanimYukle(); }
+  function yukle(){ surumYukle().then(katalogYukle).then(function(){ ciz(); bekleyenBak(); sayilarYukle(); gelistiriciYukle(); }); canliDinle(); tanimYukle(); }
 
   /* ── KONTROL ODASI ── */
   function durumOf(a){
@@ -200,14 +201,15 @@
     APPS.forEach(function(a){ var d = durumOf(a); top.cev += d.cev; top.hata += d.hata; top.bekleyen += d.bekleyen ? 1 : 0; });
     ic.innerHTML = '<div class="mz-ozet"><div><b>' + top.cev + '</b><small>Şu an çevrim içi</small></div><div><b style="' + (top.hata ? 'color:#f87171' : '') + '">' + top.hata + '</b><small>Açık hata</small></div><div><b style="' + (top.bekleyen ? 'color:#fbbf24' : '') + '">' + top.bekleyen + '</b><small>Bekleyen sürüm</small></div></div>' +
       (TEST ? '<div class="mz-rozet turuncu" style="margin:.4rem 0 0">TEST PANELİ · yalnızca test sürümleri ve test veritabanı</div>' : '') +
-      '<div class="mz-baslik">Uygulamalar</div><div class="mz-kartlar">' + liste.map(kartHtml).join('') + '</div>';
+      '<div class="mz-baslik">Uygulamalar</div><div class="mz-kartlar">' + liste.map(kartHtml).join('') + '</div>' + gelistiriciHtml();
     ic.querySelectorAll('[data-uyg]').forEach(function(b){ b.onclick = function(){ uygulamaAc(b.getAttribute('data-uyg')); }; });
+    ic.querySelectorAll('[data-gapp]').forEach(function(b){ b.onclick = function(){ yonetimHash = '#/uygulamalar'; uygulamaAc('uygulama-merkezi'); }; });
   }
 
   /* ── UYGULAMA SAYFASI ── */
   function sayfaCiz(ic){
     var a = bul(secili); if (!a) { secili = null; return anaCiz(ic); }
-    var sekmeler = [['genel', 'Genel'], ['surum', 'Sürümler']];
+    var sekmeler = a.yonetim ? [['yonetim', 'Yönetim'], ['genel', 'Genel'], ['surum', 'Sürümler']] : [['genel', 'Genel'], ['surum', 'Sürümler']];
     if (a.tur === 'oyun') sekmeler.push(['cevrim', 'Çevrim içi'], ['oyuncu', 'Oyuncular'], ['etkinlik', 'Etkinlikler'], ['skor', 'Skorlar']);
     if (a.tur === 'oyun' || (V.surum[a.k] && V.surum[a.k].umId)) sekmeler.push(['bildirim', 'Bildirim'], ['hata', 'Hatalar']);
     if (V.tanim[a.k] || a.tur === 'oyun') sekmeler.splice(1, 0, ['ozel', a.tur === 'oyun' ? 'Oyun ayarları' : 'Uygulama ayarları']);
@@ -219,7 +221,7 @@
     ic.querySelectorAll('[data-s]').forEach(function(b){ b.onclick = function(){ sekme = b.getAttribute('data-s'); ciz(true); }; });
     var onS = ic.querySelector('.mz-sekmeler .on'); if (onS) { ortala(onS); }
     var g = ic.querySelector('#mzGovde');
-    ({ genel: genelCiz, surum: surumCiz, cevrim: cevrimCiz, oyuncu: oyuncuCiz, etkinlik: etkinlikCiz, skor: skorCiz, bildirim: bildirimCiz, hata: hataCiz, ozel: ozelCiz })[sekme](g, a);
+    ({ genel: genelCiz, surum: surumCiz, cevrim: cevrimCiz, oyuncu: oyuncuCiz, etkinlik: etkinlikCiz, skor: skorCiz, bildirim: bildirimCiz, hata: hataCiz, ozel: ozelCiz, yonetim: yonetimCiz })[sekme](g, a);
   }
   // Genel: bakım (anında / zamanlı), kullanıma kapalı, duyuru bandı, tam ekran duyuru
   function genelCiz(g, a){
@@ -633,6 +635,36 @@
     });
   }
 
+  /* ══ ADIM 5 (madde 34, 40, 41) ══
+     · Kapışma Tablosu ve Uygulama Merkezi yönetimi "Yönetim" sekmesinde, panelden çıkmadan açılır (aynı site, aynı oturum).
+       Test panelinde test sürümlerinin yönetimi açılır.
+     · Geliştirici uygulamaları (Uygulama Merkezi'ne başka geliştiricilerin yüklediği uygulamalar) kontrol odasında listelenir:
+       durum (yayında / yayından kaldırıldı / hata / aktarılıyor) ve dokununca Uygulama Merkezi yönetiminde o liste açılır.
+     · Puan Tablosu, SAHA (madde 36) ve Skorbord (35) zaten bu panelin kendi bölümleri: kartları o bölümü açar. */
+  var yonetimHash = '';
+  function yonetimCiz(g, a){
+    var adres = a.yonetim + (a.k === 'uygulama-merkezi' && yonetimHash ? yonetimHash : ''); yonetimHash = '';
+    g.innerHTML = '<div style="display:flex;justify-content:flex-end;margin:-.2rem 0 .4rem"><a href="' + es(adres) + '" target="_blank" rel="noopener" class="mz-ac-btn" style="text-decoration:none">Yeni sekmede aç ↗</a></div>' +
+      '<iframe class="mz-cerceve" style="height:calc(100vh - 230px);min-height:520px" src="' + es(adres) + '" title="' + es(a.ad) + ' yönetimi"></iframe>';
+  }
+  V.gapps = null;
+  function gelistiriciYukle(){
+    if (!V.sahip) return;
+    Promise.all([once(UMK + '/gapps'), once(UMK + '/gelistirici')]).then(function(r){
+      var l = [], devs = r[1] || {};
+      Object.keys(r[0] || {}).forEach(function(code){ Object.keys(r[0][code] || {}).forEach(function(id){ var x = r[0][code][id]; if (x) l.push(Object.assign({ code: code, id: id, devName: (devs[code] || {}).name || x.devName || 'Geliştirici' }, x)); }); });
+      V.gapps = l.sort(function(x, y){ return (y.t || 0) - (x.t || 0); }); ciz();
+    });
+  }
+  function gelistiriciHtml(){
+    var l = V.gapps; if (!l || !l.length) return '';
+    var PH = /^yukleniyor:/, durum = function(x){ if (x.engel) return ['Yayından kaldırıldı', 'turuncu']; if (x.hata) return ['Hata', 'kirmizi'];
+      if ([x.icon, x.video, x.apkUrl].concat(x.screenshots || []).some(function(u){ return u && PH.test(u); })) return ['Aktarılıyor', 'gri']; return ['Yayında', 'yesil']; };
+    return '<div class="mz-baslik">Geliştirici uygulamaları · ' + l.length + '</div><div class="mz-kutu" style="padding:.3rem .8rem">' + l.map(function(x){ var d = durum(x), ic = x.icon && !PH.test(x.icon) ? x.icon : '';
+      return '<div class="mz-satir" data-gapp="' + es(x.code + '/' + x.id) + '">' + (ic ? '<img src="' + es(ic) + '" alt="" style="width:38px;height:38px;border-radius:11px;object-fit:cover">' : '<div class="av">' + es(String(x.name || '?').charAt(0)) + '</div>') +
+        '<div class="ic"><b>' + es(x.name || x.id) + ' <span class="mz-rozet ' + d[1] + '" style="margin:0">' + d[0] + '</span></b><small>' + es(x.devName) + ' · sürüm ' + es(x.version || '—') + (x.t ? ' · ' + once2(x.t) : '') + '</small></div></div>'; }).join('') + '</div>';
+  }
+
   /* ── SEÇİCİ (logolu hap düğme) ── */
   function seciciAc(){
     var v = document.getElementById('mzSecici'); if (v) v.remove();
@@ -672,7 +704,7 @@
   function uygulamaAc(k){
     var a = bul(k); if (!a) return;
     if (a.tur === 'veri') return veriAc(a);
-    secili = k; sekme = 'genel'; ciz({ zorla: 1 }); ekran.scrollTop = 0;
+    secili = k; sekme = a.yonetim ? 'yonetim' : 'genel'; ciz({ zorla: 1 }); ekran.scrollTop = 0;
   }
   // Puan Tablosu / SAHA / Skorbord: panelin kendi bölümü (eski "veri kaynağı" seçimi)
   function veriAc(a){
