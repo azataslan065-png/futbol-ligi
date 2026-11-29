@@ -9,6 +9,9 @@
      (liste, ayrıntı, mesaj, uyarı, engelleme).
    · Puan Tablosu, SAHA ve Skorbord kartı bu panelin kendi bölümünü açar (eski "veri kaynağı" seçimi).
    Veri: cevrimici / oyunKayit / uygulamaAyar / oyunEngel / oyuncuMesaj (test panelinde test/ altında) + Uygulama Merkezi (um / umtest).
+   Adım 3 (madde 17-20): Etkinlikler (takvim, 2 kat puan / turnuva, ödül, katılanlar) · Skorlar (tüm zamanlar / hafta / gün /
+     etkinlik, hileli skoru silme, sezonu bitirip arşivleme, kazananları duyurma) · Bildirim (uygulama içi + telefona, zamanlı) ·
+     Hatalar (otomatik hata kaydı, geri bildirim, Uygulama Merkezi hata bildirimi ve yorumları; çözüldü, yanıt).
    Oyunlarda karşılığı ortak/baglanti.js'tedir.
    ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
 (function(){
@@ -44,10 +47,11 @@
   var bildir = function(t){ try { if (window.toast) toast(t); } catch (e) {} };
   function once2(ms){ var d = Math.max(0, Date.now() - ms), m = Math.round(d / 60000); if (m < 1) return 'az önce'; if (m < 60) return m + ' dk önce'; var h = Math.round(m / 60); if (h < 24) return h + ' sa önce'; return Math.round(h / 24) + ' gün önce'; }
   function sureYaz(sn){ sn = Math.round(sn || 0); if (sn < 60) return sn + ' sn'; var m = Math.round(sn / 60); if (m < 60) return m + ' dk'; return Math.floor(m / 60) + ' sa ' + (m % 60) + ' dk'; }
+  function ortala(el){ try { var p = el.parentNode, a = el.getBoundingClientRect(), b = p.getBoundingClientRect(); p.scrollLeft += a.left - b.left - (b.width - a.width) / 2; } catch (e) {} }
   function tarih(ms){ try { return new Date(ms).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
 
   /* ── durum ── */
-  var V = { surum: {}, katalog: {}, bekleyen: {}, cevrimici: {}, bugun: {}, hata: {}, yorum: {}, ayar: {}, sahip: false };
+  var V = { surum: {}, katalog: {}, bekleyen: {}, cevrimici: {}, bugun: {}, hata: {}, hata2: {}, yorum: {}, ayar: {}, etkinlik: {}, sahip: false, umSahip: false };
   var ekran = null, secili = null, sekme = 'genel', dinleyiciler = [];
 
   function stil(){
@@ -81,7 +85,7 @@
       '.mz-sekmeler button.on{background:#6d28d9;border-color:#6d28d9}',
       '.mz-kutu{background:var(--s2,#16162a);border:1px solid var(--br,#2a2a3a);border-radius:16px;padding:.85rem .9rem;margin-bottom:.7rem}',
       '.mz-sat{display:flex;align-items:center;justify-content:space-between;gap:.8rem}.mz-sat b{font-size:.86rem}.mz-sat small{display:block;font-size:.66rem;color:var(--mu,#99a);margin-top:.15rem;line-height:1.45}',
-      '.mz-kutu textarea,.mz-kutu input[type=text],.mz-kutu input[type=url],.mz-kutu input[type=datetime-local],.mz-ara{width:100%;margin-top:.55rem;font:inherit;font-size:.82rem;padding:.6rem .7rem;border-radius:10px;border:1px solid var(--br,#2a2a3a);background:var(--s1,#0d0d18);color:var(--tx,#fff)}',
+      '.mz-kutu select.mz-ara{margin-top:.25rem}.mz-kutu textarea,.mz-kutu input[type=text],.mz-kutu input[type=url],.mz-kutu input[type=datetime-local],.mz-ara{width:100%;margin-top:.55rem;font:inherit;font-size:.82rem;padding:.6rem .7rem;border-radius:10px;border:1px solid var(--br,#2a2a3a);background:var(--s1,#0d0d18);color:var(--tx,#fff)}',
       '.mz-kutu textarea{min-height:64px;resize:vertical}.mz-iki{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.mz-iki>*{min-width:0}.mz-iki input{min-width:0;max-width:100%}.mz-iki label{font-size:.64rem;color:var(--mu,#99a);display:block;margin-top:.5rem}',
       '.mz-anah{position:relative;width:46px;height:26px;flex-shrink:0}.mz-anah input{opacity:0;width:0;height:0}',
       '.mz-anah span{position:absolute;inset:0;border-radius:999px;background:var(--br,#333);transition:.2s;cursor:pointer}',
@@ -113,8 +117,8 @@
     }).catch(function(){});
   }
   function katalogYukle(){
-    return Promise.all([once(UMK + '/owner'), once(UMK + '/catalog/apps'), once(UMK + '/ozel')]).then(function(r){
-      var uid = (firebase.auth().currentUser || {}).uid; V.sahip = !!(uid && r[0] === uid);
+    return Promise.all([once(UMK + '/owner'), once(UMK + '/catalog/apps'), once(UMK + '/ozel'), once('um/owner')]).then(function(r){
+      var uid = (firebase.auth().currentUser || {}).uid; V.sahip = !!(uid && r[0] === uid); V.umSahip = !!(uid && r[3] === uid);
       var liste = [].concat(Object.values(r[1] || {}), Object.values(r[2] || {}));
       V.katalog = {}; liste.forEach(function(x){ if (x && x.id) V.katalog[x.id] = x; });
     });
@@ -145,6 +149,7 @@
     var bugun = new Date(); bugun.setHours(0, 0, 0, 0);
     APPS.forEach(function(a){
       if (a.tur === 'oyun') R(ON + 'oyunKayit/' + a.k).orderByChild('son').startAt(bugun.getTime()).once('value').then(function(s){ V.bugun[a.k] = s.numChildren(); ciz(); }, function(){});
+      if (a.tur === 'oyun') R(ON + 'hatalar/' + a.k).orderByChild('t').startAt(Date.now() - 7 * 864e5).once('value').then(function(s){ var n = 0; s.forEach(function(c){ if (!(c.val() || {}).cozuldu) n++; }); V.hata2[a.k] = n; ciz(); }, function(){});
       var s = V.surum[a.k];
       if (s && V.sahip) once(UMK + '/reviews/' + s.umId).then(function(r){ var hafta = Date.now() - 7 * 864e5; V.yorum[a.k] = Object.values(r || {}).filter(function(x){ return x && (x.t || 0) > hafta; }).length; ciz(); });
     });
@@ -156,10 +161,10 @@
   }
   function canliDinle(){
     if (dinleyiciler.length) return;
-    var r1 = R(ON + 'cevrimici'), r2 = R(ON + 'uygulamaAyar');
-    var f1 = function(s){ V.cevrimici = s.val() || {}; ciz(); }, f2 = function(s){ V.ayar = s.val() || {}; ciz(); };
-    r1.on('value', f1, function(){}); r2.on('value', f2, function(){});
-    dinleyiciler.push(function(){ r1.off('value', f1); r2.off('value', f2); });
+    var r1 = R(ON + 'cevrimici'), r2 = R(ON + 'uygulamaAyar'), r3 = R(ON + 'etkinlik');
+    var f1 = function(s){ V.cevrimici = s.val() || {}; ciz(); }, f2 = function(s){ V.ayar = s.val() || {}; ciz(); }, f3 = function(s){ V.etkinlik = s.val() || {}; ciz(); };
+    r1.on('value', f1, function(){}); r2.on('value', f2, function(){}); r3.on('value', f3, function(){});
+    dinleyiciler.push(function(){ r1.off('value', f1); r2.off('value', f2); r3.off('value', f3); });
   }
   function yukle(){ surumYukle().then(katalogYukle).then(function(){ ciz(); bekleyenBak(); sayilarYukle(); }); canliDinle(); }
 
@@ -168,7 +173,8 @@
     var s = V.surum[a.k] || {}, ay = V.ayar[a.k] || {}, simdi = Date.now();
     var bakim = (ay.bakim && !(ay.bakimBit && simdi >= ay.bakimBit)) || (ay.bakimBas && simdi >= ay.bakimBas && (!ay.bakimBit || simdi < ay.bakimBit));
     var cev = Object.keys(V.cevrimici[a.k] || {}).length;
-    var d = { s: s, cev: cev, bugun: V.bugun[a.k], hata: V.hata[a.k] || 0, yorum: V.yorum[a.k] || 0, bekleyen: !!V.bekleyen[a.k], bakim: !!bakim, kapali: !!ay.kapali, zamanli: !!(ay.bakimBas && ay.bakimBas > simdi) };
+    var surenE = Object.values(V.etkinlik[a.k] || {}).filter(function(e){ return e && e.acik !== false && e.bas <= simdi && simdi <= e.bit; }).length;
+    var d = { etk: surenE, s: s, cev: cev, bugun: V.bugun[a.k], hata: (V.hata[a.k] || 0) + (V.hata2[a.k] || 0), yorum: V.yorum[a.k] || 0, bekleyen: !!V.bekleyen[a.k], bakim: !!bakim, kapali: !!ay.kapali, zamanli: !!(ay.bakimBas && ay.bakimBas > simdi) };
     d.renk = d.hata ? 'kirmizi' : (d.bekleyen || d.bakim || d.kapali) ? 'turuncu' : '';
     d.puan = (d.hata ? 1000 : 0) + (d.bekleyen ? 300 : 0) + (d.bakim || d.kapali ? 200 : 0) + d.cev * 2;
     return d;
@@ -179,6 +185,7 @@
     if (d.bekleyen) roz += '<span class="mz-rozet turuncu">GitHub\'da yeni sürüm</span>';
     if (d.bakim) roz += '<span class="mz-rozet turuncu">Bakımda</span>'; else if (d.zamanli) roz += '<span class="mz-rozet gri">Bakım planlı</span>';
     if (d.kapali) roz += '<span class="mz-rozet turuncu">Kapalı</span>';
+    if (d.etk) roz += '<span class="mz-rozet yesil">Etkinlik sürüyor</span>';
     if (a.tur === 'veri') roz += '<span class="mz-rozet gri">Bu paneldeki bölüm</span>';
     var sat = function(e, v){ return '<div class="sat"><span>' + e + '</span><b>' + v + '</b></div>'; };
     return '<button type="button" class="mz-kart ' + d.renk + '" data-uyg="' + a.k + '"><div class="bas"><img src="' + es(a.logo) + '" alt="" onerror="this.style.visibility=\'hidden\'"><div style="min-width:0"><div class="ad">' + es(a.ad) + '</div>' +
@@ -200,15 +207,17 @@
   function sayfaCiz(ic){
     var a = bul(secili); if (!a) { secili = null; return anaCiz(ic); }
     var sekmeler = [['genel', 'Genel'], ['surum', 'Sürümler']];
-    if (a.tur === 'oyun') sekmeler.push(['cevrim', 'Çevrim içi'], ['oyuncu', 'Oyuncular']);
+    if (a.tur === 'oyun') sekmeler.push(['cevrim', 'Çevrim içi'], ['oyuncu', 'Oyuncular'], ['etkinlik', 'Etkinlikler'], ['skor', 'Skorlar']);
+    if (a.tur === 'oyun' || (V.surum[a.k] && V.surum[a.k].umId)) sekmeler.push(['bildirim', 'Bildirim'], ['hata', 'Hatalar']);
     if (!sekmeler.some(function(x){ return x[0] === sekme; })) sekme = 'genel';
     var d = durumOf(a);
     ic.innerHTML = '<div class="mz-sat" style="margin:.2rem 0 .7rem"><div style="display:flex;align-items:center;gap:.7rem;min-width:0"><img src="' + es(a.logo) + '" alt="" style="width:52px;height:52px;border-radius:14px" onerror="this.style.visibility=\'hidden\'">' +
       '<div style="min-width:0"><b style="font-size:1.05rem">' + es(a.ad) + '</b><small>' + (d.s.version ? 'Yayında sürüm ' + es(d.s.version) : 'Mağazada sürüm yok') + (a.site ? ' · <a href="' + es(a.site + (TEST && a.tur === 'oyun' ? 'test/' : '')) + '" target="_blank" rel="noopener" style="color:#a78bfa">' + (TEST && a.tur === 'oyun' ? 'test sürümünü aç' : 'siteyi aç') + '</a>' : '') + '</small></div></div></div>' +
       '<div class="mz-sekmeler">' + sekmeler.map(function(x){ return '<button type="button" data-s="' + x[0] + '" class="' + (x[0] === sekme ? 'on' : '') + '">' + x[1] + (x[0] === 'cevrim' && d.cev ? ' · ' + d.cev : '') + '</button>'; }).join('') + '</div><div id="mzGovde"></div>';
     ic.querySelectorAll('[data-s]').forEach(function(b){ b.onclick = function(){ sekme = b.getAttribute('data-s'); ciz(true); }; });
+    var onS = ic.querySelector('.mz-sekmeler .on'); if (onS) { ortala(onS); }
     var g = ic.querySelector('#mzGovde');
-    ({ genel: genelCiz, surum: surumCiz, cevrim: cevrimCiz, oyuncu: oyuncuCiz })[sekme](g, a);
+    ({ genel: genelCiz, surum: surumCiz, cevrim: cevrimCiz, oyuncu: oyuncuCiz, etkinlik: etkinlikCiz, skor: skorCiz, bildirim: bildirimCiz, hata: hataCiz })[sekme](g, a);
   }
   // Genel: bakım (anında / zamanlı), kullanıma kapalı, duyuru bandı, tam ekran duyuru
   function genelCiz(g, a){
@@ -318,6 +327,227 @@
     });
   }
 
+  /* ══ ADIM 3 ══════════════════════════════════════════════════════════════════════════════════════════════════ */
+  var iki = function(n){ return (n < 10 ? '0' : '') + n; };
+  function haftaNo(d){ var t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); var g = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - g); var y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return { y: t.getUTCFullYear(), h: Math.ceil(((t - y0) / 86400000 + 1) / 7) }; }
+  function tabloAdlari(a){
+    var d = new Date(), w = haftaNo(d), gd = new Date(Date.now() - 7 * 864e5), gw = haftaNo(gd);
+    var l = [['tum', 'Tüm zamanlar'], ['h-' + w.y + '-' + iki(w.h), 'Bu hafta'], ['h-' + gw.y + '-' + iki(gw.h), 'Geçen hafta'], ['g-' + d.getFullYear() + iki(d.getMonth() + 1) + iki(d.getDate()), 'Bugün']];
+    Object.entries(V.etkinlik[a.k] || {}).sort(function(x, y){ return (y[1].bas || 0) - (x[1].bas || 0); }).forEach(function(e){ l.push(['e-' + e[0], '🎉 ' + (e[1].baslik || e[0])]); });
+    return l;
+  }
+  var dtGir = function(ms){ if (!ms) return ''; var d = new Date(ms - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+  var dtOku = function(v){ v = String(v || '').trim(); return v ? new Date(v).getTime() : null; };
+  var hata = function(e){ return (e && (e.code || e.message)) || String(e); };
+  var kuralYaz = function(k){ k = k || {}; return k.tip === 'carpan' ? k.deger + ' kat puan' : k.tip === 'turnuva' ? 'Turnuva (en çok puan)' : k.tip === 'ozel' ? 'Özel kural' : 'Kural yok'; };
+
+  // ── Etkinlikler: takvim (süren / planlı / biten), kural, ödül, katılan sayısı; ekle / düzenle / sil
+  function etkinlikCiz(g, a, duzenId){
+    var hepsi = V.etkinlik[a.k] || {}, simdi = Date.now();
+    var l = Object.entries(hepsi).map(function(e){ return Object.assign({ id: e[0] }, e[1]); });
+    var durumE = function(e){ return e.acik === false ? 'kapalı' : simdi < e.bas ? 'planlı' : simdi > e.bit ? 'bitti' : 'sürüyor'; };
+    var sira = { 'sürüyor': 0, 'planlı': 1, 'kapalı': 2, 'bitti': 3 };
+    l.sort(function(x, y){ return (sira[durumE(x)] - sira[durumE(y)]) || ((y.bas || 0) - (x.bas || 0)); });
+    var e0 = duzenId ? Object.assign({ id: duzenId }, hepsi[duzenId] || {}) : null, k0 = (e0 && e0.kural) || {};
+    var form = '<div class="mz-kutu" id="mzEtForm"><div class="mz-sat"><div><b>' + (e0 ? 'Etkinliği düzenle' : 'Yeni etkinlik') + '</b><small>Oyuncular girişte etkinliği görür; çarpanlı etkinlikte kazandıkları puan katlanır.</small></div>' +
+      '<label class="mz-anah"><input type="checkbox" id="mzEtAcik"' + (!e0 || e0.acik !== false ? ' checked' : '') + '><span></span></label></div>' +
+      '<input type="text" id="mzEtBaslik" maxlength="80" placeholder="Başlık (ör. Hafta sonu 2 kat puan)" value="' + es(e0 && e0.baslik) + '">' +
+      '<textarea id="mzEtMetin" maxlength="1000" placeholder="Açıklama (isteğe bağlı)">' + es(e0 && e0.metin) + '</textarea>' +
+      '<div class="mz-iki"><div><label>Başlangıç</label><input type="datetime-local" id="mzEtBas" value="' + dtGir(e0 ? e0.bas : simdi) + '"></div><div><label>Bitiş</label><input type="datetime-local" id="mzEtBit" value="' + dtGir(e0 ? e0.bit : simdi + 2 * 864e5) + '"></div></div>' +
+      '<div class="mz-iki"><div><label>Kural</label><select class="mz-ara" id="mzEtTip"><option value="carpan"' + (k0.tip === 'carpan' || !k0.tip ? ' selected' : '') + '>Puan çarpanı</option><option value="turnuva"' + (k0.tip === 'turnuva' ? ' selected' : '') + '>Turnuva (ayrı sıralama)</option><option value="ozel"' + (k0.tip === 'ozel' ? ' selected' : '') + '>Özel (yalnızca duyuru)</option></select></div>' +
+        '<div><label>Çarpan</label><select class="mz-ara" id="mzEtDeger">' + [1.5, 2, 3, 5].map(function(x){ return '<option value="' + x + '"' + ((k0.deger || 2) === x ? ' selected' : '') + '>' + x + ' kat</option>'; }).join('') + '</select></div></div>' +
+      '<input type="text" id="mzEtOdul" maxlength="200" placeholder="Ödül (isteğe bağlı, ör. ilk 3\'e rozet)" value="' + es(e0 && e0.odul) + '">' +
+      '<input type="url" id="mzEtGorsel" maxlength="500" placeholder="Görsel bağlantısı (isteğe bağlı, https://…)" value="' + es(e0 && e0.gorsel) + '">' +
+      '<div class="mz-iki" style="margin-top:.5rem"><button class="mz-btn" id="mzEtKaydet">' + (e0 ? 'Kaydet' : 'Etkinliği ekle') + '</button>' + (e0 ? '<button class="mz-btn ikinci" id="mzEtVazgec">Vazgeç</button>' : '<span></span>') + '</div></div>';
+    var renk = { 'sürüyor': 'yesil', 'planlı': 'gri', 'kapalı': 'turuncu', 'bitti': 'gri' };
+    var liste = l.length ? '<div class="mz-baslik">Takvim</div>' + l.map(function(e){
+      var dd = durumE(e);
+      return '<div class="mz-kutu" data-eid="' + es(e.id) + '"' + (dd === 'bitti' ? ' style="opacity:.7"' : '') + '><div class="mz-sat"><div style="min-width:0"><b>' + es(e.baslik || '(başlıksız)') + '</b> <span class="mz-rozet ' + renk[dd] + '" style="margin:0">' + dd + '</span>' +
+        '<small>' + tarih(e.bas) + ' → ' + tarih(e.bit) + ' · ' + kuralYaz(e.kural) + (e.odul ? ' · Ödül: ' + es(e.odul) : '') + ' · <span class="mzKatil">… katılan</span></small></div></div>' +
+        '<div class="mz-iki" style="margin-top:.5rem"><button class="mz-btn ikinci" data-ek="tablo">Sıralama</button><button class="mz-btn ikinci" data-ek="duzen">Düzenle</button></div>' +
+        '<button class="mz-btn tehlike" data-ek="sil" style="margin-top:.4rem">Sil</button></div>';
+    }).join('') : '<div class="mz-bos">Henüz etkinlik yok.</div>';
+    g.innerHTML = form + liste;
+    var $ = function(id){ return g.querySelector('#' + id); };
+    var tipGuncel = function(){ $('mzEtDeger').disabled = $('mzEtTip').value !== 'carpan'; }; $('mzEtTip').onchange = tipGuncel; tipGuncel();
+    if ($('mzEtVazgec')) $('mzEtVazgec').onclick = function(){ etkinlikCiz(g, a); };
+    $('mzEtKaydet').onclick = function(){
+      var v = function(id){ return ($(id).value || '').trim(); };
+      var bas = dtOku(v('mzEtBas')), bit = dtOku(v('mzEtBit'));
+      if (!v('mzEtBaslik')) return bildir('Başlık yaz');
+      if (!bas || !bit || bit <= bas) return bildir('Bitiş başlangıçtan sonra olmalı');
+      if (v('mzEtGorsel') && !/^https:\/\//i.test(v('mzEtGorsel'))) return bildir('Görsel bağlantısı https:// ile başlamalı');
+      var tip = $('mzEtTip').value, k = { baslik: v('mzEtBaslik'), bas: bas, bit: bit, acik: $('mzEtAcik').checked, kural: { tip: tip, alan: 'puan' }, t: Date.now() };
+      if (tip === 'carpan') k.kural.deger = Number($('mzEtDeger').value);
+      if (v('mzEtMetin')) k.metin = v('mzEtMetin'); if (v('mzEtOdul')) k.odul = v('mzEtOdul'); if (v('mzEtGorsel')) k.gorsel = v('mzEtGorsel');
+      var id = e0 ? e0.id : 'e' + Date.now().toString(36);
+      R(ON + 'etkinlik/' + a.k + '/' + id).set(k).then(function(){ bildir(e0 ? 'Etkinlik kaydedildi' : 'Etkinlik eklendi'); (V.etkinlik[a.k] = V.etkinlik[a.k] || {})[id] = k; etkinlikCiz(g, a); }, function(e){ bildir('Kaydedilemedi: ' + hata(e)); });
+    };
+    g.querySelectorAll('[data-eid]').forEach(function(kt){
+      var id = kt.getAttribute('data-eid');
+      R(ON + 'skor/' + a.k + '/e-' + id).once('value').then(function(s){ var x = kt.querySelector('.mzKatil'); if (x) x.textContent = s.numChildren() + ' katılan'; }, function(){});
+      kt.querySelector('[data-ek=duzen]').onclick = function(){ etkinlikCiz(g, a, id); g.scrollIntoView && ekran.scrollTo({ top: 0, behavior: 'smooth' }); };
+      kt.querySelector('[data-ek=tablo]').onclick = function(){ skorTablo = 'e-' + id; sekme = 'skor'; ciz({ zorla: 1 }); };
+      kt.querySelector('[data-ek=sil]').onclick = function(){
+        if (!confirm('"' + ((hepsi[id] || {}).baslik || id) + '" etkinliği silinsin mi? Sıralaması da silinir.')) return;
+        Promise.all([R(ON + 'etkinlik/' + a.k + '/' + id).remove(), R(ON + 'skor/' + a.k + '/e-' + id).remove()]).then(function(){ bildir('Etkinlik silindi'); if (V.etkinlik[a.k]) delete V.etkinlik[a.k][id]; etkinlikCiz(g, a); }, function(e){ bildir('Silinemedi: ' + hata(e)); });
+      };
+    });
+  }
+
+  // ── Skorlar: tablo seçimi, ilk 100, hileli skoru silme, sezonu bitir (arşivle + sıfırla), kazananları duyur, arşiv
+  var skorTablo = 'tum';
+  function skorCiz(g, a){
+    var adlar = tabloAdlari(a); if (!adlar.some(function(x){ return x[0] === skorTablo; })) skorTablo = 'tum';
+    var adOf = function(t){ var x = adlar.filter(function(y){ return y[0] === t; })[0]; return x ? x[1].replace(/^🎉 /, '') : t; };
+    g.innerHTML = '<div class="mz-sekmeler" id="mzTb">' + adlar.map(function(x){ return '<button type="button" data-t="' + es(x[0]) + '" class="' + (x[0] === skorTablo ? 'on' : '') + '">' + es(x[1]) + '</button>'; }).join('') + '</div>' +
+      '<div id="mzSkL"><div class="mz-bos">Yükleniyor…</div></div>' +
+      '<div class="mz-iki" style="margin-top:.4rem"><button class="mz-btn ikinci" id="mzDuyur">Kazananları duyur</button><button class="mz-btn tehlike" id="mzSezon">Sezonu bitir</button></div>' +
+      '<div class="mz-baslik">Arşiv</div><div id="mzArsiv"><div class="mz-bos">Yükleniyor…</div></div>';
+    var onT = g.querySelector('#mzTb .on'); if (onT) { ortala(onT); }
+    g.querySelectorAll('#mzTb [data-t]').forEach(function(b){ b.onclick = function(){ skorTablo = b.getAttribute('data-t'); skorCiz(g, a); }; });
+    var liste = [];
+    var yol = ON + 'skor/' + a.k + '/' + skorTablo;
+    R(yol).orderByChild('puan').limitToLast(100).once('value').then(function(s){
+      liste = []; s.forEach(function(c){ liste.push(Object.assign({ uid: c.key }, c.val())); }); liste.sort(function(x, y){ return (y.puan || 0) - (x.puan || 0); });
+      var kt = g.querySelector('#mzSkL'); if (!kt) return;
+      kt.innerHTML = liste.length ? '<div class="mz-kutu" style="padding:.3rem .8rem"><div style="font-size:.66rem;color:var(--mu);padding:.4rem 0">' + es(adOf(skorTablo)) + ' · ' + liste.length + ' oyuncu' + (liste.length === 100 ? ' (ilk 100)' : '') + '</div>' + liste.map(function(o, i){
+        return '<div class="mz-satir" style="cursor:default"><div class="av" style="font-size:.8rem">' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1) + '</div><div class="ic"><b>' + es(o.ad || 'Oyuncu') + '</b><small>' + Number(o.puan || 0).toLocaleString('tr-TR') + ' puan' + (o.seviye != null ? ' · seviye ' + es(o.seviye) : '') + ' · ' + (o.t ? once2(o.t) : '') + '</small></div>' +
+          '<button class="mz-ac-btn" data-sil="' + es(o.uid) + '" style="color:#f87171">Sil</button></div>';
+      }).join('') + '</div>' : '<div class="mz-bos">Bu tabloda henüz skor yok.</div>';
+      kt.querySelectorAll('[data-sil]').forEach(function(b){ b.onclick = function(){
+        var uid = b.getAttribute('data-sil'), o = liste.filter(function(x){ return x.uid === uid; })[0] || {};
+        if (!confirm((o.ad || 'Bu oyuncu') + ' adlı oyuncunun ' + (o.puan || 0) + ' puanlık skoru silinsin mi? (ör. hileli skor)')) return;
+        R(yol + '/' + uid).remove().then(function(){ bildir('Skor silindi'); skorCiz(g, a); }, function(e){ bildir('Silinemedi: ' + hata(e)); });
+      }; });
+    }, function(e){ var kt = g.querySelector('#mzSkL'); if (kt) kt.innerHTML = '<div class="mz-bos">Okunamadı: ' + es(hata(e)) + '</div>'; });
+    g.querySelector('#mzDuyur').onclick = function(){
+      if (!liste.length) return bildir('Duyurulacak skor yok');
+      var ilk = liste.slice(0, 3).map(function(o, i){ return ['🥇', '🥈', '🥉'][i] + ' ' + (o.ad || 'Oyuncu') + ' · ' + Number(o.puan || 0).toLocaleString('tr-TR') + ' puan'; }).join('\n');
+      var baslik = 'Kazananlar · ' + adOf(skorTablo);
+      if (!confirm(baslik + '\n\n' + ilk + '\n\nBu liste oyunda herkese gösterilsin mi?')) return;
+      R(ON + 'uygulamaBildirim/' + a.k).push({ baslik: baslik.slice(0, 80), metin: ('Tebrikler!\n\n' + ilk).slice(0, 500), zaman: Date.now(), t: Date.now() }).then(function(){ bildir('Kazananlar duyuruldu'); }, function(e){ bildir('Olmadı: ' + hata(e)); });
+    };
+    g.querySelector('#mzSezon').onclick = function(){
+      if (!liste.length) return bildir('Tablo zaten boş');
+      if (!confirm('"' + adOf(skorTablo) + '" tablosu arşivlenip sıfırlansın mı? Arşivde ilk 100 kalır.')) return;
+      var sid = 's' + Date.now().toString(36), kayit = { tablo: skorTablo, baslik: adOf(skorTablo), t: Date.now(), sayi: liste.length, liste: {} };
+      liste.forEach(function(o, i){ kayit.liste[o.uid] = { ad: String(o.ad || '').slice(0, 40), puan: Number(o.puan) || 0, sira: i + 1 }; });
+      R(ON + 'skorArsiv/' + a.k + '/' + sid).set(kayit).then(function(){ return R(yol).remove(); }).then(function(){ bildir('Sezon bitti, tablo arşivlendi'); skorCiz(g, a); }, function(e){ bildir('Olmadı: ' + hata(e)); });
+    };
+    R(ON + 'skorArsiv/' + a.k).once('value').then(function(s){
+      var ar = []; s.forEach(function(c){ ar.push(Object.assign({ id: c.key }, c.val())); }); ar.sort(function(x, y){ return (y.t || 0) - (x.t || 0); });
+      var kt = g.querySelector('#mzArsiv'); if (!kt) return;
+      kt.innerHTML = ar.length ? ar.map(function(x){
+        var ilk = Object.values(x.liste || {}).sort(function(p, q){ return (p.sira || 99) - (q.sira || 99); }).slice(0, 3);
+        return '<div class="mz-kutu"><b style="font-size:.84rem">' + es(x.baslik || x.tablo) + '</b><small style="display:block;font-size:.66rem;color:var(--mu)">' + tarih(x.t) + ' · ' + (x.sayi || 0) + ' oyuncu</small>' +
+          '<div style="font-size:.76rem;margin-top:.4rem">' + ilk.map(function(o, i){ return ['🥇', '🥈', '🥉'][i] + ' ' + es(o.ad) + ' · ' + Number(o.puan || 0).toLocaleString('tr-TR'); }).join('<br>') + '</div></div>';
+      }).join('') : '<div class="mz-bos">Arşiv boş. Sezonu bitirince burada saklanır.</div>';
+    }, function(){});
+  }
+
+  // ── Bildirim: uygulama içinde (oyunlar) ve telefona (Uygulama Merkezi), hemen ya da zamanlı
+  function bildirimCiz(g, a){
+    var s = V.surum[a.k], umId = s && s.umId, oyun = a.tur === 'oyun', tel = !!(umId && V.umSahip);
+    g.innerHTML = '<div class="mz-kutu"><b>Yeni bildirim</b>' +
+      '<input type="text" id="mzBlBaslik" maxlength="80" placeholder="Başlık"><textarea id="mzBlMetin" maxlength="500" placeholder="Metin"></textarea>' +
+      (oyun ? '<div class="mz-sat" style="margin-top:.6rem"><div><b style="font-size:.8rem">Uygulama içinde</b><small>Oyuncu uygulamayı açınca bir kez görür (7 gün boyunca).</small></div><label class="mz-anah"><input type="checkbox" id="mzBlIc" checked><span></span></label></div>' : '') +
+      '<div class="mz-sat" style="margin-top:.6rem"><div><b style="font-size:.8rem">Telefona bildirim</b><small>' + (!umId ? 'Uygulama, Uygulama Merkezi\'nde olmadığı için kullanılamaz.' : !V.umSahip ? 'Uygulama Merkezi sahibi hesabıyla girilmeli.' :
+        'Uygulama Merkezi üzerinden, bu uygulamayı indirmiş kişilere gider' + (TEST ? ' (test panelinde yalnızca test kullanıcılarına)' : '') + '.') + '</small></div><label class="mz-anah"><input type="checkbox" id="mzBlTel"' + (tel ? (oyun ? '' : ' checked') : ' disabled') + '><span></span></label></div>' +
+      '<div class="mz-iki"><div><label>Gönderim zamanı (boşsa hemen)</label><input type="datetime-local" id="mzBlZaman"></div><div></div></div>' +
+      '<button class="mz-btn" id="mzBlGonder" style="margin-top:.6rem">Gönder</button></div>' +
+      '<div class="mz-baslik">Gönderilenler</div><div id="mzBlListe"><div class="mz-bos">Yükleniyor…</div></div>';
+    var $ = function(id){ return g.querySelector('#' + id); };
+    $('mzBlGonder').onclick = function(){
+      var b = ($('mzBlBaslik').value || '').trim(), m = ($('mzBlMetin').value || '').trim(), z = dtOku($('mzBlZaman').value) || Date.now();
+      var ic = $('mzBlIc') && $('mzBlIc').checked, tl = $('mzBlTel').checked && tel;
+      if (!b) return bildir('Başlık yaz'); if (!ic && !tl) return bildir('En az bir yol seç');
+      if (z < Date.now() - 60000) return bildir('Zaman geçmişte olamaz');
+      var isler = [], t = Date.now();
+      if (ic) isler.push(R(ON + 'uygulamaBildirim/' + a.k).push({ baslik: b, metin: m, zaman: z, telefon: !!tl, t: t }));
+      if (tl) isler.push(R('um/pushQueue').push({ title: b, body: m, link: GH + 'uygulama-merkezi/#/app/' + encodeURIComponent(umId), hedef: TEST ? 'test' : 'hepsi', uygulama: umId, zaman: z, kaynak: 'merkez', durum: 'bekliyor', t: t }));
+      $('mzBlGonder').disabled = true;
+      Promise.all(isler).then(function(){ bildir(z > Date.now() + 60000 ? 'Bildirim ' + tarih(z) + ' için planlandı' : 'Bildirim gönderildi'); bildirimCiz(g, a); }, function(e){ $('mzBlGonder').disabled = false; bildir('Gönderilemedi: ' + hata(e)); });
+    };
+    Promise.all([oyun ? once(ON + 'uygulamaBildirim/' + a.k) : Promise.resolve(null), tel ? once('um/pushQueue') : Promise.resolve(null)]).then(function(r){
+      var l = [];
+      Object.entries(r[0] || {}).forEach(function(e){ l.push({ yol: ON + 'uygulamaBildirim/' + a.k + '/' + e[0], tur: 'Uygulama içi', baslik: e[1].baslik, metin: e[1].metin, zaman: e[1].zaman, durum: e[1].zaman > Date.now() ? 'planlı' : 'yayında' }); });
+      Object.entries(r[1] || {}).forEach(function(e){ var x = e[1]; if (!x || x.uygulama !== umId) return;
+        l.push({ yol: x.durum === 'bekliyor' ? 'um/pushQueue/' + e[0] : null, tur: 'Telefon', baslik: x.title, metin: x.body, zaman: x.zaman || x.t,
+          durum: x.durum === 'gonderildi' ? (x.gonderilen || 0) + '/' + (x.hedef_sayisi || 0) + ' gönderildi' : x.durum === 'hata' ? 'hata' : x.durum === 'isleniyor' ? 'gönderiliyor' : (x.zaman > Date.now() ? 'planlı' : 'sırada') }); });
+      l.sort(function(x, y){ return (y.zaman || 0) - (x.zaman || 0); });
+      var kt = $('mzBlListe'); if (!kt) return;
+      kt.innerHTML = l.length ? '<div class="mz-kutu" style="padding:.3rem .8rem">' + l.slice(0, 30).map(function(x, i){
+        return '<div class="mz-satir" style="cursor:default"><div class="ic"><b>' + es(x.baslik || '') + '</b> <span class="mz-rozet ' + (x.durum === 'hata' ? 'kirmizi' : x.durum === 'planlı' ? 'gri' : 'yesil') + '" style="margin:0">' + es(x.tur + ' · ' + x.durum) + '</span><small>' + tarih(x.zaman) + (x.metin ? ' · ' + es(x.metin) : '') + '</small></div>' +
+          (x.yol ? '<button class="mz-ac-btn" data-i="' + i + '" style="color:#f87171">' + (x.durum === 'planlı' || x.durum === 'sırada' ? 'İptal' : 'Kaldır') + '</button>' : '') + '</div>';
+      }).join('') + '</div>' : '<div class="mz-bos">Henüz bildirim gönderilmedi.</div>';
+      kt.querySelectorAll('[data-i]').forEach(function(b){ b.onclick = function(){ var x = l[+b.getAttribute('data-i')]; if (!confirm('"' + x.baslik + '" kaldırılsın mı?')) return; R(x.yol).remove().then(function(){ bildir('Kaldırıldı'); bildirimCiz(g, a); }, function(e){ bildir('Olmadı: ' + hata(e)); }); }; });
+    });
+  }
+
+  // ── Hatalar: otomatik hata kaydı (gruplu), geri bildirim (yanıt), Uygulama Merkezi hata bildirimleri ve yorumları
+  var hataTumu = false;
+  function hataCiz(g, a){
+    var s = V.surum[a.k], umId = s && s.umId, oyun = a.tur === 'oyun';
+    g.innerHTML = '<div class="mz-sat" style="margin-bottom:.4rem"><small style="font-size:.7rem;color:var(--mu)">Çözülenleri de göster</small><label class="mz-anah"><input type="checkbox" id="mzHtTum"' + (hataTumu ? ' checked' : '') + '><span></span></label></div>' +
+      (oyun ? '<div class="mz-baslik">Uygulama hataları (otomatik)</div><div id="mzHt"><div class="mz-bos">Yükleniyor…</div></div><div class="mz-baslik">Geri bildirimler</div><div id="mzGb"><div class="mz-bos">Yükleniyor…</div></div>' : '') +
+      (umId ? '<div class="mz-baslik">Uygulama Merkezi · hata bildirimleri</div><div id="mzUmR"><div class="mz-bos">' + (V.sahip ? 'Yükleniyor…' : 'Mağaza sahibi hesabıyla girilmeli.') + '</div></div><div class="mz-baslik">Uygulama Merkezi · yorumlar</div><div id="mzUmY"><div class="mz-bos">' + (V.sahip ? 'Yükleniyor…' : '—') + '</div></div>' : '');
+    g.querySelector('#mzHtTum').onchange = function(){ hataTumu = this.checked; hataCiz(g, a); };
+    var yaz = function(id, h){ var kt = g.querySelector('#' + id); if (kt) kt.innerHTML = h; return kt; };
+    if (oyun) {
+      R(ON + 'hatalar/' + a.k).orderByChild('t').limitToLast(300).once('value').then(function(sn){
+        var grup = {};
+        sn.forEach(function(c){ var h = c.val() || {}; var k = h.imza || h.mesaj; var gr = grup[k] = grup[k] || { k: k, mesaj: h.mesaj, yer: h.yer, yigin: h.yigin, sayi: 0, son: 0, surum: {}, cihaz: {}, kisi: {}, idler: [], acik: 0 };
+          gr.sayi++; gr.son = Math.max(gr.son, h.t || 0); if (h.surum) gr.surum[h.surum] = 1; if (h.cihaz) gr.cihaz[h.cihaz] = 1; gr.kisi[h.uid] = 1; gr.idler.push(c.key); if (!h.cozuldu) gr.acik++; if (h.yigin) gr.yigin = h.yigin; });
+        var l = Object.values(grup).filter(function(x){ return hataTumu || x.acik; }).sort(function(x, y){ return (y.acik ? 1 : 0) - (x.acik ? 1 : 0) || y.son - x.son; });
+        var kt = yaz('mzHt', l.length ? l.map(function(x, i){
+          return '<div class="mz-kutu"' + (x.acik ? '' : ' style="opacity:.6"') + '><div style="font-size:.8rem;font-weight:800;word-break:break-word">' + es(x.mesaj) + '</div>' +
+            '<small style="display:block;font-size:.66rem;color:var(--mu);margin-top:.2rem">' + x.sayi + ' kez · ' + Object.keys(x.kisi).length + ' kişi · son ' + once2(x.son) + ' · sürüm ' + es(Object.keys(x.surum).join(', ') || '—') + (x.yer ? ' · ' + es(x.yer) : '') + '</small>' +
+            '<small style="display:block;font-size:.64rem;color:var(--mu)">' + es(Object.keys(x.cihaz).slice(0, 4).join(' · ')) + '</small>' +
+            (x.yigin ? '<details style="margin-top:.35rem"><summary style="font-size:.68rem;cursor:pointer;color:#a78bfa">Ayrıntı</summary><pre style="white-space:pre-wrap;font-size:.62rem;color:var(--mu);margin:.3rem 0 0">' + es(x.yigin) + '</pre></details>' : '') +
+            (x.acik ? '<button class="mz-btn ikinci" data-c="' + i + '" style="margin-top:.5rem">Çözüldü</button>' : '<span class="mz-rozet yesil">çözüldü</span>') + '</div>';
+        }).join('') : '<div class="mz-bos">Açık hata yok. 👍</div>');
+        kt && kt.querySelectorAll('[data-c]').forEach(function(b){ b.onclick = function(){
+          var x = l[+b.getAttribute('data-c')], up = {}; x.idler.forEach(function(id){ up[id + '/cozuldu'] = Date.now(); });
+          R(ON + 'hatalar/' + a.k).update(up).then(function(){ bildir('Çözüldü olarak işaretlendi'); V.hata2[a.k] = Math.max(0, (V.hata2[a.k] || 0) - x.acik); hataCiz(g, a); }, function(e){ bildir('Olmadı: ' + hata(e)); });
+        }; });
+      }, function(e){ yaz('mzHt', '<div class="mz-bos">Okunamadı: ' + es(hata(e)) + '</div>'); });
+      R(ON + 'geriBildirim/' + a.k).orderByChild('t').limitToLast(100).once('value').then(function(sn){
+        var l = []; sn.forEach(function(c){ l.push(Object.assign({ id: c.key }, c.val())); });
+        l = l.filter(function(x){ return hataTumu || !x.cozuldu; }).sort(function(x, y){ return (y.t || 0) - (x.t || 0); });
+        var tur = { oneri: 'Öneri', hata: 'Hata', diger: 'Diğer' };
+        var kt = yaz('mzGb', l.length ? l.map(function(x, i){
+          return '<div class="mz-kutu"' + (x.cozuldu ? ' style="opacity:.6"' : '') + '><div class="mz-sat"><div style="min-width:0"><b>' + es(x.ad || 'Oyuncu') + '</b> <span class="mz-rozet gri" style="margin:0">' + es(tur[x.tur] || 'Diğer') + '</span><small>' + tarih(x.t) + ' · sürüm ' + es(x.surum || '—') + ' · ' + es(x.cihaz || '') + '</small></div></div>' +
+            '<div style="font-size:.8rem;margin:.4rem 0;white-space:pre-wrap;word-break:break-word">' + es(x.metin) + '</div>' +
+            (x.yanit ? '<div style="font-size:.74rem;color:#a78bfa">Yanıtınız: ' + es(x.yanit) + '</div>' : '<textarea data-y="' + i + '" maxlength="500" placeholder="Yanıt (oyuncuya mesaj olarak gider, isteğe bağlı)"></textarea>') +
+            (x.cozuldu ? '' : '<button class="mz-btn ikinci" data-g="' + i + '" style="margin-top:.4rem">' + (x.yanit ? 'Çözüldü' : 'Yanıtla / çözüldü') + '</button>') + '</div>';
+        }).join('') : '<div class="mz-bos">Yeni geri bildirim yok.</div>');
+        kt && kt.querySelectorAll('[data-g]').forEach(function(b){ b.onclick = function(){
+          var i = +b.getAttribute('data-g'), x = l[i], ta = kt.querySelector('[data-y="' + i + '"]'), y = ta ? (ta.value || '').trim() : '';
+          var up = { cozuldu: Date.now() }; if (y) up.yanit = y.slice(0, 500);
+          var isler = [R(ON + 'geriBildirim/' + a.k + '/' + x.id).update(up)];
+          if (y && x.uid) isler.push(R(ON + 'oyuncuMesaj/' + a.k + '/' + x.uid).push({ tur: 'mesaj', metin: ('Geri bildiriminize yanıt: ' + y).slice(0, 500), t: Date.now() }));
+          Promise.all(isler).then(function(){ bildir(y ? 'Yanıt gönderildi' : 'Çözüldü'); hataCiz(g, a); }, function(e){ bildir('Olmadı: ' + hata(e)); });
+        }; });
+      }, function(e){ yaz('mzGb', '<div class="mz-bos">Okunamadı: ' + es(hata(e)) + '</div>'); });
+    }
+    if (umId && V.sahip) {
+      once(UMK + '/reports').then(function(r){
+        var l = Object.entries(r || {}).map(function(e){ return Object.assign({ id: e[0] }, e[1]); }).filter(function(x){ return x.app === umId && (hataTumu || !x.done); }).sort(function(x, y){ return (y.t || 0) - (x.t || 0); });
+        var kt = yaz('mzUmR', l.length ? l.map(function(x, i){
+          return '<div class="mz-kutu"' + (x.done ? ' style="opacity:.6"' : '') + '><small style="font-size:.66rem;color:var(--mu)">' + tarih(x.t) + ' · v' + es(x.v || '?') + '</small><div style="font-size:.8rem;margin:.3rem 0;white-space:pre-wrap;word-break:break-word">' + es(x.text) + '</div>' +
+            (x.shot ? '<img src="' + es(x.shot) + '" alt="" style="max-width:100%;max-height:220px;border-radius:10px;margin:.3rem 0">' : '') +
+            '<button class="mz-btn ikinci" data-r="' + i + '">' + (x.done ? 'Tekrar aç' : 'Çözüldü') + '</button></div>';
+        }).join('') : '<div class="mz-bos">Açık bildirim yok.</div>');
+        kt && kt.querySelectorAll('[data-r]').forEach(function(b){ b.onclick = function(){ var x = l[+b.getAttribute('data-r')]; R(UMK + '/reports/' + x.id + '/done').set(!x.done).then(function(){ bildir(x.done ? 'Tekrar açıldı' : 'Çözüldü'); if (!x.done) V.hata[a.k] = Math.max(0, (V.hata[a.k] || 0) - 1); hataCiz(g, a); }, function(e){ bildir('Olmadı: ' + hata(e)); }); }; });
+      });
+      once(UMK + '/reviews/' + umId).then(function(r){
+        var l = Object.entries(r || {}).map(function(e){ return Object.assign({ uid: e[0] }, e[1]); }).sort(function(x, y){ return (y.t || 0) - (x.t || 0); }).slice(0, 30);
+        yaz('mzUmY', l.length ? '<div class="mz-kutu" style="padding:.3rem .8rem">' + l.map(function(x){ return '<div class="mz-satir" style="cursor:default"><div class="ic"><b>' + '★★★★★'.slice(0, x.stars || 0) + '<span style="opacity:.3">' + '★★★★★'.slice(0, 5 - (x.stars || 0)) + '</span> ' + es(x.name || '') + '</b><small style="white-space:normal">' + (x.t ? tarih(x.t) + ' · ' : '') + es(x.text || '') + '</small></div></div>'; }).join('') + '</div>' : '<div class="mz-bos">Yorum yok.</div>');
+      });
+    }
+  }
+
   /* ── SEÇİCİ (logolu hap düğme) ── */
   function seciciAc(){
     var v = document.getElementById('mzSecici'); if (v) v.remove();
@@ -339,7 +569,7 @@
     if (!ekran) return;
     if (!hemen) { if (cizBekle) return; cizBekle = setTimeout(function(){ cizBekle = null; ciz(true); }, 150); return; }
     // yazarken (ayar formu, arama) baştan çizip yazılanı silme
-    if (secili && (sekme === 'genel' || sekme === 'oyuncu' || sekme === 'surum') && ekran.querySelector('#mzGovde') && ekran._son === secili + ':' + sekme && !hemen.zorla) { ustCiz(); return; }
+    if (secili && sekme !== 'cevrim' && ekran.querySelector('#mzGovde') && ekran._son === secili + ':' + sekme && !hemen.zorla) { ustCiz(); return; }
     ustCiz();
     var ic = ekran.querySelector('.mz-ic');
     ekran._son = secili ? secili + ':' + sekme : '';

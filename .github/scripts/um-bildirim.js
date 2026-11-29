@@ -1,6 +1,7 @@
 // Uygulama Merkezi (um/) bildirim kuyruğunu işler: yönetici panelinden eklenen duyuruları
 // davetlilerin telefonlarına Firebase Cloud Messaging (web push) ile gönderir.
-// Kuyruk: um/pushQueue/<id> = { title, body, link, hedef: 'hepsi' | 'test', durum: 'bekliyor', t }
+// Kuyruk: um/pushQueue/<id> = { title, body, link, hedef: 'hepsi' | 'test', uygulama?: <UM kimliği>, zaman?: ms, durum: 'bekliyor', t }
+// uygulama verilirse yalnızca o uygulamayı indirmiş kişilere gider; zaman gelecekteyse o zamana kadar bekler (Admin Paneli > Merkez > Bildirim).
 // Sonuç aynı kayda yazılır: durum 'gonderildi' | 'hata', gonderilen, basarisiz, hata.
 const admin = require('firebase-admin');
 function anahtar(){
@@ -20,7 +21,7 @@ const SITE = 'https://azataslan065-png.github.io/uygulama-merkezi/';
   admin.initializeApp({ credential: admin.credential.cert(anahtar()), databaseURL: 'https://superlig-208e3-default-rtdb.europe-west1.firebasedatabase.app' });
   const db = admin.database();
   const kuyruk = (await db.ref('um/pushQueue').once('value')).val() || {};
-  const bekleyen = Object.keys(kuyruk).filter((id) => kuyruk[id] && kuyruk[id].durum === 'bekliyor');
+  const bekleyen = Object.keys(kuyruk).filter((id) => kuyruk[id] && kuyruk[id].durum === 'bekliyor' && !(Number(kuyruk[id].zaman) > Date.now()));
   if(!bekleyen.length){ console.log('Bekleyen bildirim yok'); process.exit(0); }
   const [push, members, claims, invites] = await Promise.all(['um/push', 'um/members', 'um/claims', 'um/invites'].map(async (p) => (await db.ref(p).once('value')).val() || {}));
   for(const id of bekleyen){
@@ -32,6 +33,7 @@ const SITE = 'https://azataslan065-png.github.io/uygulama-merkezi/';
     const hedefler = Object.keys(push).filter((uid) => {
       const kod = claims[uid], dv = kod && invites[kod];
       if(!dv || dv.active !== true || !push[uid] || !push[uid].token) return false;
+      if(x.uygulama && !(members[uid] && members[uid].dl && members[uid].dl[x.uygulama])) return false;
       return x.hedef === 'test' ? dv.beta === true : true;
     });
     const tokens = hedefler.map((uid) => push[uid].token);

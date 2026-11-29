@@ -12,7 +12,8 @@
       ilk/son giriş, oturum sayısı ve toplam süre birikir. Bunları yalnızca yönetici okur (Admin Paneli > çevrim içi, oyuncular).
    Test sürümü (adreste /test/ varsa) her şeyi test/ altında, ayrı hesaplarla yapar; gerçek veriye dokunmaz.
    İnternet yoksa ya da Firebase yüklenemezse oyun ENGELLENMEZ: çevrim dışı devam edilir.
-   Uygulamanın kullanabileceği arayüz: window.Baglanti = { hazir (Promise), oyuncu, ekran(ad), cikis(), girisAc() }
+   Uygulamanın kullanabileceği arayüz: window.Baglanti = { hazir (Promise), oyuncu, ekran(ad), cikis(), girisAc(),
+     skorEkle(miktar, {seviye}), skor(puan), skorTablosu(tablo, n), tabloAc(), geriBildirim(), etkinlikler(), carpan(alan) }
    ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
 (function(){
   'use strict';
@@ -31,6 +32,20 @@
   var LS = 'baglanti:' + (TEST ? 'test:' : '') ;
   var ls = { al: function(k){ try { return localStorage.getItem(LS + k); } catch (e) { return null; } },
              yaz: function(k, v){ try { v == null ? localStorage.removeItem(LS + k) : localStorage.setItem(LS + k, v); } catch (e) {} } };
+
+  /* ── HATA YAKALAMA (Adım 3 · madde 20): sayfadaki yakalanmamış hatalar hatalar/<uygulama>/ altına düşer (Admin Paneli > Merkez > Hatalar).
+        Aynı hata oturumda bir kez, günde en çok 20 kayıt; giriş yapılmadan önceki hatalar kuyrukta bekler. ── */
+  var hataKuyruk = [], hataGorulen = {}, hataSayi = 0;
+  function hataYakala(mesaj, yer, yigin){
+    mesaj = String(mesaj || '').slice(0, 500); if (!mesaj || /^Script error\.?$/i.test(mesaj)) return;
+    yer = String(yer || '').replace(location.origin, '').slice(0, 300);
+    var imza = (function(t){ var h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return 'h' + (h >>> 0).toString(36); })(mesaj + '|' + yer.replace(/:\d+$/, ''));
+    if (hataGorulen[imza] || hataSayi >= 10) return; hataGorulen[imza] = 1; hataSayi++;
+    hataKuyruk.push({ mesaj: mesaj, yer: yer, yigin: String(yigin || '').slice(0, 2000), imza: imza, t: Date.now() });
+    if (typeof hataGonder === 'function') hataGonder();
+  }
+  window.addEventListener('error', function(e){ if (e && e.message) hataYakala(e.message, (e.filename || '') + (e.lineno ? ':' + e.lineno : ''), e.error && e.error.stack); });
+  window.addEventListener('unhandledrejection', function(e){ var r = e && e.reason; hataYakala('Promise: ' + (r && (r.message || r.code) || r), '', r && r.stack); });
 
   var hazirCoz; var B = window.Baglanti = { uygulama: UYG, test: TEST, oyuncu: null, hazir: new Promise(function(r){ hazirCoz = r; }) };
   var app = null, auth = null, db = null, ekranAdi = 'açılış';
@@ -229,14 +244,14 @@
 
   /* ── GİRİŞTEN SONRA: çevrim içi ve oyun kaydı ── */
   var cihaz = (function(){ var u = navigator.userAgent || ''; var m = u.match(/Android [\d.]+; ([^;)]+)/); return ((m ? m[1] : (/iPhone|iPad/.test(u) ? 'iOS' : 'Tarayıcı')) + (/; wv\)|Version\/[\d.]+ Chrome/.test(u) ? ' · uygulama' : '')).slice(0, 80); })();
-  var basT = Date.now(), toplanan = 0, cevRef = null, nabiz = null;
+  var basT = Date.now(), toplanan = 0, cevRef = null, nabiz = null, dinleniyor = false;
   function bitir(o){
     B.oyuncu = o;
     if (kok) { var k = kok; kok = null; k.style.transition = 'opacity .3s'; k.style.opacity = '0'; setTimeout(function(){ k.remove(); }, 320); }
     selam(o.misafir ? (o.cevrimdisi ? 'Çevrim dışı oynuyorsun' : 'Misafir olarak oynuyorsun') : 'Hoş geldin, ' + o.ad);
     try { window.dispatchEvent(new CustomEvent('baglanti:giris', { detail: o })); } catch (e) {}
     if (hazirCoz) { hazirCoz(o); hazirCoz = null; }
-    if (o.uid && db) { izle(o); oyuncuDinle(o); }
+    if (o.uid && db) { izle(o); oyuncuDinle(o); if (!dinleniyor) { dinleniyor = true; etkinlikDinle(); bildirimDinle(); } hataGonder(); bekleyenSkor(); }
     ayarUygula();
   }
   function selam(t){
@@ -333,6 +348,174 @@
       kutu(m.tur, m.tur === 'uyari' ? 'Uyarı' : 'Yöneticiden mesaj', m.metin || '', '', 'Tamam', function(){ sn.ref.child('okundu').set(Date.now()).catch(function(){}); });
     }, function(){});
   }
+
+  /* ── HATA KAYDI GÖNDERİMİ ── */
+  function hataGonder(){
+    var o = B.oyuncu; if (!o || !o.uid || !db || !hataKuyruk.length) return;
+    var gun = new Date().toISOString().slice(0, 10), say = ls.al('hataGun') === gun ? Number(ls.al('hataSay')) || 0 : 0;
+    while (hataKuyruk.length) {
+      var h = hataKuyruk.shift(); if (say >= 20) continue; say++;
+      h.uid = o.uid; h.ad = String(o.ad || '').slice(0, 40); h.surum = String(SURUM).slice(0, 30); h.cihaz = cihaz; h.ekran = String(ekranAdi).slice(0, 40);
+      ref('hatalar/' + UYG).push(h).catch(function(){});
+    }
+    ls.yaz('hataGun', gun); ls.yaz('hataSay', String(say));
+  }
+
+  /* ── SKOR TABLOLARI (madde 18): skor/<uygulama>/<tablo>/<uid> = { puan, ad, seviye, t }
+        tablolar: tum (tüm zamanlar), h-YYYY-HH (hafta), g-YYYYMMDD (gün), e-<etkinlik> (süren etkinlik). Puan yalnızca artar.
+        B.skorEkle(miktar)  → puanı tüm tablolarda artırır (bölüm/seviye oyunları)
+        B.skor(puan)        → yalnızca daha yüksekse yazar (rekor oyunları)
+        Misafir oyuncular tabloya yazılmaz. İnternet yoksa birikir, bağlanınca gönderilir. ── */
+  var iki = function(n){ return (n < 10 ? '0' : '') + n; };
+  function haftaNo(d){ var t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); var g = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - g); var y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return { y: t.getUTCFullYear(), h: Math.ceil(((t - y0) / 86400000 + 1) / 7) }; }
+  function tablolar(){
+    var d = new Date(), w = haftaNo(d);
+    var l = ['tum', 'h-' + w.y + '-' + iki(w.h), 'g-' + d.getFullYear() + iki(d.getMonth() + 1) + iki(d.getDate())];
+    etkinlikSuren().forEach(function(e){ l.push('e-' + e.id); });
+    return l;
+  }
+  function skorYaz(tur, deger, ek){
+    var o = B.oyuncu; deger = Math.max(0, Math.round(Number(deger) || 0));
+    if (!o || o.misafir || !deger) return Promise.resolve(false);
+    if (!o.uid || !db) { if (tur === 'ekle') ls.yaz('bekleyenSkor', String((Number(ls.al('bekleyenSkor')) || 0) + deger)); return Promise.resolve(false); }
+    var simdi = Date.now(), ad = String(o.ad || '').slice(0, 40), sev = ek && ek.seviye != null ? Number(ek.seviye) : null;
+    return Promise.all(tablolar().map(function(tb){
+      return ref('skor/' + UYG + '/' + tb + '/' + o.uid).transaction(function(k){
+        var eski = k && Number(k.puan) || 0, yeni = tur === 'ekle' ? eski + deger : Math.max(eski, deger);
+        if (k && yeni === eski && tur !== 'ekle') return;   // değişiklik yok
+        var n = { puan: yeni, ad: ad, t: simdi }; if (sev != null && isFinite(sev)) n.seviye = sev; else if (k && k.seviye != null) n.seviye = k.seviye;
+        return n;
+      }).catch(function(){});
+    })).then(function(){ return true; });
+  }
+  B.skorEkle = function(miktar, ek){ return skorYaz('ekle', miktar, ek); };
+  B.skor = function(puan, ek){ return skorYaz('rekor', puan, ek); };
+  B.skorTablosu = function(tablo, n){
+    if (!db) return Promise.resolve([]);
+    return sure(ref('skor/' + UYG + '/' + (tablo || 'tum')).orderByChild('puan').limitToLast(n || 20).once('value'), 10000).then(function(sn){
+      var l = []; sn.forEach(function(c){ var v = c.val() || {}; l.push({ uid: c.key, ad: v.ad || 'Oyuncu', puan: Number(v.puan) || 0, seviye: v.seviye, ben: !!(B.oyuncu && B.oyuncu.uid === c.key) }); });
+      return l.sort(function(a, b){ return b.puan - a.puan; });
+    });
+  };
+  function bekleyenSkor(){ var b = Number(ls.al('bekleyenSkor')) || 0; if (b > 0 && B.oyuncu && B.oyuncu.uid && db && !B.oyuncu.misafir) { ls.yaz('bekleyenSkor', null); skorYaz('ekle', b); } }
+
+  /* ── ETKİNLİKLER (madde 17): etkinlik/<uygulama>/<id> = { baslik, metin, gorsel, bas, bit, kural:{tip:'carpan'|'turnuva'|'ozel', deger, alan}, odul, acik }
+        Süren etkinlik açılışta bir kez gösterilir; çarpanlı etkinlikte B.carpan('puan') 2 gibi döner (oyun kazancı bununla çarpar).
+        Değişince 'baglanti:etkinlik' olayı (detail = süren etkinlikler). ── */
+  var etkinlikler = {};
+  function etkinlikSuren(){
+    var simdi = Date.now(), l = [];
+    Object.keys(etkinlikler).forEach(function(id){ var e = etkinlikler[id]; if (e && e.acik !== false && e.bas <= simdi && simdi <= e.bit) l.push(Object.assign({ id: id }, e)); });
+    return l;
+  }
+  B.etkinlikler = etkinlikSuren;
+  B.carpan = function(alan){
+    var c = 1; etkinlikSuren().forEach(function(e){ var k = e.kural || {}; if (k.tip === 'carpan' && k.deger > 0 && (!k.alan || k.alan === (alan || 'puan'))) c *= Number(k.deger); });
+    return c;
+  };
+  var sonSuren = '';
+  function etkinlikKontrol(){
+    var l = etkinlikSuren(), imz = l.map(function(e){ return e.id + ':' + e.t; }).join(',');
+    if (imz !== sonSuren) { sonSuren = imz; try { window.dispatchEvent(new CustomEvent('baglanti:etkinlik', { detail: l })); } catch (e) {} }
+    if (!B.oyuncu) return;
+    l.forEach(function(e){
+      var g = 'etkinlik:' + e.id + ':' + (e.t || 0);
+      if (ls.al(g) || kutuSira.some(function(x){ return x[6] === g; })) return;
+      var k = e.kural || {}, satir = [];
+      if (e.metin) satir.push(e.metin);
+      if (k.tip === 'carpan' && k.deger) satir.push('Bu etkinlikte kazandığın puanlar ' + k.deger + ' kat sayılır.');
+      if (k.tip === 'turnuva') satir.push('Etkinlik boyunca en çok puanı toplayan kazanır.');
+      if (e.odul) satir.push('Ödül: ' + e.odul);
+      satir.push('Bitiş: ' + tarihYaz(e.bit));
+      kutu('mesaj', '🎉 ' + (e.baslik || 'Etkinlik'), satir.join('\n\n'), e.gorsel, 'Harika', function(){ ls.yaz(g, '1'); }, g);
+    });
+  }
+  function etkinlikDinle(){
+    ref('etkinlik/' + UYG).on('value', function(sn){ etkinlikler = sn.val() || {}; etkinlikKontrol(); }, function(){});
+  }
+
+  /* ── UYGULAMA İÇİ BİLDİRİM (madde 19): uygulamaBildirim/<uygulama>/<id> = { baslik, metin, zaman }. Zamanı gelince (son 7 gün)
+        her oyuncuya bir kez gösterilir. Telefona bildirim isteniyorsa panel ayrıca Uygulama Merkezi kuyruğuna ekler. ── */
+  var bildirimler = {};
+  function bildirimKontrol(){
+    if (!B.oyuncu) return;
+    var simdi = Date.now(), gor = {};
+    try { gor = JSON.parse(ls.al('bildirimGor') || '{}') || {}; } catch (e) {}
+    Object.keys(bildirimler).sort(function(a, b){ return (bildirimler[a].zaman || 0) - (bildirimler[b].zaman || 0); }).forEach(function(id){
+      var b = bildirimler[id]; if (!b || gor[id] || !(b.zaman <= simdi) || simdi - b.zaman > 7 * 86400000) return;
+      if (kutuSira.some(function(x){ return x[6] === 'b:' + id; })) return;
+      kutu('mesaj', b.baslik || 'Bildirim', b.metin || '', '', 'Tamam', function(){
+        try { gor = JSON.parse(ls.al('bildirimGor') || '{}') || {}; } catch (e) { gor = {}; }
+        gor[id] = 1; var ks = Object.keys(gor); if (ks.length > 60) ks.slice(0, ks.length - 60).forEach(function(x){ delete gor[x]; });
+        ls.yaz('bildirimGor', JSON.stringify(gor));
+      }, 'b:' + id);
+    });
+  }
+  function bildirimDinle(){
+    ref('uygulamaBildirim/' + UYG).orderByChild('zaman').limitToLast(20).on('value', function(sn){ bildirimler = sn.val() || {}; bildirimKontrol(); }, function(){});
+  }
+  setInterval(function(){ etkinlikKontrol(); bildirimKontrol(); }, 30000);
+
+  /* ── PENCERE: sıralama ve geri bildirim (oyun menüsünden B.tabloAc() / B.geriBildirim() ile açılır) ── */
+  function pencere(baslik, govde, kur){
+    stil2(); kaldir('bgPen');
+    var e = document.createElement('div'); e.id = 'bgPen';
+    e.innerHTML = '<div class="k"><div class="ust"><h3></h3><button type="button" class="x" aria-label="Kapat">×</button></div><div class="g">' + govde + '</div></div>';
+    e.querySelector('h3').textContent = baslik;
+    ['pointerdown', 'touchstart', 'mousedown', 'keydown', 'click', 'wheel'].forEach(function(x){ e.addEventListener(x, function(ev){ ev.stopPropagation(); }, false); });
+    var kapat = function(){ e.remove(); };
+    e.querySelector('.x').onclick = kapat; e.addEventListener('click', function(ev){ if (ev.target === e) kapat(); });
+    document.body.appendChild(e); if (kur) kur(e, kapat); return e;
+  }
+  function penStil(){
+    if (document.getElementById('bgPenStil')) return;
+    var s = document.createElement('style'); s.id = 'bgPenStil';
+    s.textContent = '#bgPen{position:fixed;inset:0;z-index:2147483200;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.6);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f1f5f9}' +
+      '#bgPen *{box-sizing:border-box}#bgPen .k{width:100%;max-width:480px;max-height:86vh;display:flex;flex-direction:column;background:#17172a;border-radius:22px 22px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,.5)}' +
+      '@media(min-width:600px){#bgPen{align-items:center}#bgPen .k{border-radius:22px}}' +
+      '#bgPen .ust{display:flex;align-items:center;gap:10px;margin-bottom:10px}#bgPen h3{flex:1;margin:0;font-size:19px}#bgPen .x{width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:20px;cursor:pointer}' +
+      '#bgPen .g{overflow-y:auto;min-height:0}#bgPen .sek{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px}#bgPen .sek button{flex-shrink:0;border:1px solid rgba(255,255,255,.15);background:transparent;color:#cbd5e1;border-radius:999px;padding:7px 13px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}' +
+      '#bgPen .sek button.on{background:' + RENK + ';border-color:' + RENK + ';color:#fff}' +
+      '#bgPen .sat{display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid rgba(255,255,255,.07)}#bgPen .sat.ben{background:' + RENK + '33;border-radius:12px}' +
+      '#bgPen .sira{width:30px;text-align:center;font-weight:900;color:#a5a9c0}#bgPen .ad{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}#bgPen .p{font-weight:900;font-variant-numeric:tabular-nums}' +
+      '#bgPen .bos{color:#a5a9c0;text-align:center;padding:24px 0}#bgPen select,#bgPen textarea{width:100%;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.35);color:#fff;font:inherit;font-size:16px;padding:12px 14px;outline:none;margin-bottom:12px}' +
+      '#bgPen textarea{min-height:130px;resize:vertical}#bgPen .btn{width:100%;min-height:48px;border:0;border-radius:999px;background:' + RENK + ';color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer}#bgPen .btn:disabled{opacity:.6}' +
+      '#bgPen label{display:block;font-size:12px;font-weight:700;color:#a5a9c0;margin:0 0 6px 2px}#bgPen .not{font-size:13px;color:#cbd5e1;text-align:center;min-height:18px;margin-top:8px}';
+    document.head.appendChild(s);
+  }
+  B.tabloAc = function(){
+    penStil();
+    var sek = [['tum', 'Tüm zamanlar'], [tablolar()[1], 'Bu hafta'], [tablolar()[2], 'Bugün']];
+    etkinlikSuren().forEach(function(e){ sek.push(['e-' + e.id, '🎉 ' + (e.baslik || 'Etkinlik')]); });
+    pencere('Sıralama', '<div class="sek">' + sek.map(function(x, i){ return '<button type="button" data-t="' + es(x[0]) + '"' + (i ? '' : ' class="on"') + '>' + es(x[1]) + '</button>'; }).join('') + '</div><div class="lis"><div class="bos">Yükleniyor…</div></div>', function(e){
+      var lis = e.querySelector('.lis');
+      var yukle2 = function(t){
+        lis.innerHTML = '<div class="bos">Yükleniyor…</div>';
+        B.skorTablosu(t, 50).then(function(l){
+          if (!l.length) { lis.innerHTML = '<div class="bos">Henüz kimse yok. İlk sen ol!</div>'; return; }
+          lis.innerHTML = l.map(function(x, i){ return '<div class="sat' + (x.ben ? ' ben' : '') + '"><span class="sira">' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1) + '</span><span class="ad">' + es(x.ad) + (x.ben ? ' (sen)' : '') + '</span><span class="p">' + x.puan.toLocaleString('tr-TR') + '</span></div>'; }).join('') +
+            (B.oyuncu && B.oyuncu.misafir ? '<div class="bos">Misafirler sıralamaya girmez. Sıralamaya girmek için giriş yapın.</div>' : '');
+        }, function(){ lis.innerHTML = '<div class="bos">Sıralama yüklenemedi. İnternetinizi kontrol edin.</div>'; });
+      };
+      [].forEach.call(e.querySelectorAll('.sek button'), function(b){ b.onclick = function(){ [].forEach.call(e.querySelectorAll('.sek button'), function(x){ x.classList.toggle('on', x === b); }); yukle2(b.getAttribute('data-t')); }; });
+      yukle2('tum');
+    });
+  };
+  B.geriBildirim = function(){
+    penStil();
+    pencere('Geri bildirim', '<label for="bgGbTur">Konu</label><select id="bgGbTur"><option value="oneri">Öneri</option><option value="hata">Hata bildirimi</option><option value="diger">Diğer</option></select>' +
+      '<label for="bgGbMetin">Mesajınız</label><textarea id="bgGbMetin" maxlength="1000" placeholder="Düşüncelerinizi yazın…"></textarea><button type="button" class="btn" id="bgGbGonder">Gönder</button><div class="not" id="bgGbNot"></div>', function(e, kapat){
+      var not = e.querySelector('#bgGbNot'), btn = e.querySelector('#bgGbGonder');
+      btn.onclick = function(){
+        var m = (e.querySelector('#bgGbMetin').value || '').trim(), o = B.oyuncu;
+        if (m.length < 3) { not.textContent = 'Lütfen biraz daha ayrıntı yazın.'; return; }
+        if (!o || !o.uid || !db) { not.textContent = 'Göndermek için internet bağlantısı gerekiyor.'; return; }
+        btn.disabled = true; btn.textContent = 'Gönderiliyor, lütfen bekleyin…';
+        sure(ref('geriBildirim/' + UYG).push({ tur: e.querySelector('#bgGbTur').value, metin: m.slice(0, 1000), ad: String(o.ad || '').slice(0, 40), surum: String(SURUM).slice(0, 30), cihaz: cihaz, uid: o.uid, t: Date.now() }), 10000)
+          .then(function(){ kapat(); selam('Teşekkürler, mesajınız iletildi'); }, function(){ btn.disabled = false; btn.textContent = 'Gönder'; not.textContent = 'Gönderilemedi, lütfen tekrar deneyin.'; });
+      };
+    });
+  };
 
   /* ── uygulamaya açık arayüz ── */
   B.ekran = function(ad){ ekranAdi = String(ad || ''); if (cevRef) cevRef.update({ ekran: ekranAdi.slice(0, 60), t: firebase.database.ServerValue.TIMESTAMP }).catch(function(){}); };
