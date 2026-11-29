@@ -13,7 +13,8 @@
    Test sürümü (adreste /test/ varsa) her şeyi test/ altında, ayrı hesaplarla yapar; gerçek veriye dokunmaz.
    İnternet yoksa ya da Firebase yüklenemezse oyun ENGELLENMEZ: çevrim dışı devam edilir.
    Uygulamanın kullanabileceği arayüz: window.Baglanti = { hazir (Promise), oyuncu, ekran(ad), cikis(), girisAc(),
-     skorEkle(miktar, {seviye}), skor(puan), skorTablosu(tablo, n), tabloAc(), geriBildirim(), etkinlikler(), carpan(alan) }
+     skorEkle(miktar, {seviye}), skor(puan), skorTablosu(tablo, n), tabloAc(), geriBildirim(), etkinlikler(), carpan(alan),
+     ayar(ad, varsayilan), ayarlar, gizli(ad) }
    ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
 (function(){
   'use strict';
@@ -251,7 +252,7 @@
     selam(o.misafir ? (o.cevrimdisi ? 'Çevrim dışı oynuyorsun' : 'Misafir olarak oynuyorsun') : 'Hoş geldin, ' + o.ad);
     try { window.dispatchEvent(new CustomEvent('baglanti:giris', { detail: o })); } catch (e) {}
     if (hazirCoz) { hazirCoz(o); hazirCoz = null; }
-    if (o.uid && db) { izle(o); oyuncuDinle(o); if (!dinleniyor) { dinleniyor = true; etkinlikDinle(); bildirimDinle(); } hataGonder(); bekleyenSkor(); }
+    if (o.uid && db) { izle(o); oyuncuDinle(o); if (!dinleniyor) { dinleniyor = true; etkinlikDinle(); bildirimDinle(); } ozelDinle(); hataGonder(); bekleyenSkor(); }
     ayarUygula();
   }
   function selam(t){
@@ -517,11 +518,35 @@
     });
   };
 
+  /* ── OYUNA ÖZEL AYARLAR (Adım 4 · madde 3): uygulamanın yonetim.json dosyasında tanımlı ayarlar Admin Paneli > Merkez >
+        "Oyun ayarları"ndan girilir. uygulamaOzel/<uygulama> herkese okunur; gizli değerler (ör. yapay zekâ anahtarı)
+        uygulamaGizli/<uygulama>/<ad> altında durur ve yalnızca giriş yapmış (misafir dahil) oyuncu tek tek okuyabilir.
+        B.ayar(ad, varsayılan) · B.ayarlar · olay 'baglanti:ayar' · B.gizli(ad) → Promise<string|null> ── */
+  B.ayarlar = (function(){ try { return JSON.parse(ls.al('ozel') || '{}') || {}; } catch (e) { return {}; } })();
+  B.ayar = function(ad, vars){ var v = B.ayarlar[ad]; return v === undefined || v === null || v === '' ? vars : v; };
+  var ozelOk = false;
+  function ozelDinle(){
+    if (ozelOk || !db) return; ozelOk = true;
+    db.ref(ON + 'uygulamaOzel/' + UYG).on('value', function(sn){
+      B.ayarlar = sn.val() || {}; ls.yaz('ozel', JSON.stringify(B.ayarlar));
+      try { window.dispatchEvent(new CustomEvent('baglanti:ayar', { detail: B.ayarlar })); } catch (e) {}
+    }, function(){ ozelOk = false; });
+  }
+  var gizliOnb = {};
+  B.gizli = function(ad){
+    if (gizliOnb[ad]) return gizliOnb[ad];
+    var p = B.hazir.then(function(o){
+      if (!o || !o.uid || !db) return null;
+      return sure(ref('uygulamaGizli/' + UYG + '/' + ad).once('value'), 10000).then(function(sn){ return sn.val() || null; });
+    }).catch(function(){ delete gizliOnb[ad]; return null; });
+    gizliOnb[ad] = p; return p;
+  };
+
   /* ── uygulamaya açık arayüz ── */
   B.ekran = function(ad){ ekranAdi = String(ad || ''); if (cevRef) cevRef.update({ ekran: ekranAdi.slice(0, 60), t: firebase.database.ServerValue.TIMESTAMP }).catch(function(){}); };
   B.cikis = function(){
     try { if (cevRef) cevRef.remove(); } catch (e) {}
-    clearInterval(nabiz); cevRef = null; B.oyuncu = null;
+    clearInterval(nabiz); cevRef = null; B.oyuncu = null; gizliOnb = {};
     ls.yaz('misafir', null); ls.yaz('ad', null); ls.yaz('profil', null);
     var bitti = auth ? auth.signOut().catch(function(){}) : Promise.resolve();
     return bitti.then(function(){ B.hazir = new Promise(function(r){ hazirCoz = r; }); durum = { adim: 'ad', ad: '', profil: '', kayit: null }; ekranAc(); });
@@ -533,7 +558,7 @@
     durum.adim = 'yukleniyor'; if (!kok) ekranAc(); else ciz();
     ayarUygula();
     firebaseHazirla().then(function(){
-      ayarDinle();
+      ayarDinle(); ozelDinle();
       return new Promise(function(r){ var bit = auth.onAuthStateChanged(function(u){ bit(); r(u); }); });
     }).then(function(u){
       var adK = ls.al('ad'), prK = ls.al('profil');

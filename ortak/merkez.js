@@ -12,6 +12,7 @@
    Adım 3 (madde 17-20): Etkinlikler (takvim, 2 kat puan / turnuva, ödül, katılanlar) · Skorlar (tüm zamanlar / hafta / gün /
      etkinlik, hileli skoru silme, sezonu bitirip arşivleme, kazananları duyurma) · Bildirim (uygulama içi + telefona, zamanlı) ·
      Hatalar (otomatik hata kaydı, geri bildirim, Uygulama Merkezi hata bildirimi ve yorumları; çözüldü, yanıt).
+   Adım 4 (madde 3): yönetim tanımı - uygulamanın yonetim.json dosyasından "Oyun ayarları" sekmesi (aşağıda).
    Oyunlarda karşılığı ortak/baglanti.js'tedir.
    ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
 (function(){
@@ -166,7 +167,7 @@
     r1.on('value', f1, function(){}); r2.on('value', f2, function(){}); r3.on('value', f3, function(){});
     dinleyiciler.push(function(){ r1.off('value', f1); r2.off('value', f2); r3.off('value', f3); });
   }
-  function yukle(){ surumYukle().then(katalogYukle).then(function(){ ciz(); bekleyenBak(); sayilarYukle(); }); canliDinle(); }
+  function yukle(){ surumYukle().then(katalogYukle).then(function(){ ciz(); bekleyenBak(); sayilarYukle(); }); canliDinle(); tanimYukle(); }
 
   /* ── KONTROL ODASI ── */
   function durumOf(a){
@@ -209,6 +210,7 @@
     var sekmeler = [['genel', 'Genel'], ['surum', 'Sürümler']];
     if (a.tur === 'oyun') sekmeler.push(['cevrim', 'Çevrim içi'], ['oyuncu', 'Oyuncular'], ['etkinlik', 'Etkinlikler'], ['skor', 'Skorlar']);
     if (a.tur === 'oyun' || (V.surum[a.k] && V.surum[a.k].umId)) sekmeler.push(['bildirim', 'Bildirim'], ['hata', 'Hatalar']);
+    if (V.tanim[a.k]) sekmeler.splice(1, 0, ['ozel', a.tur === 'oyun' ? 'Oyun ayarları' : 'Uygulama ayarları']);
     if (!sekmeler.some(function(x){ return x[0] === sekme; })) sekme = 'genel';
     var d = durumOf(a);
     ic.innerHTML = '<div class="mz-sat" style="margin:.2rem 0 .7rem"><div style="display:flex;align-items:center;gap:.7rem;min-width:0"><img src="' + es(a.logo) + '" alt="" style="width:52px;height:52px;border-radius:14px" onerror="this.style.visibility=\'hidden\'">' +
@@ -217,7 +219,7 @@
     ic.querySelectorAll('[data-s]').forEach(function(b){ b.onclick = function(){ sekme = b.getAttribute('data-s'); ciz(true); }; });
     var onS = ic.querySelector('.mz-sekmeler .on'); if (onS) { ortala(onS); }
     var g = ic.querySelector('#mzGovde');
-    ({ genel: genelCiz, surum: surumCiz, cevrim: cevrimCiz, oyuncu: oyuncuCiz, etkinlik: etkinlikCiz, skor: skorCiz, bildirim: bildirimCiz, hata: hataCiz })[sekme](g, a);
+    ({ genel: genelCiz, surum: surumCiz, cevrim: cevrimCiz, oyuncu: oyuncuCiz, etkinlik: etkinlikCiz, skor: skorCiz, bildirim: bildirimCiz, hata: hataCiz, ozel: ozelCiz })[sekme](g, a);
   }
   // Genel: bakım (anında / zamanlı), kullanıma kapalı, duyuru bandı, tam ekran duyuru
   function genelCiz(g, a){
@@ -546,6 +548,65 @@
         yaz('mzUmY', l.length ? '<div class="mz-kutu" style="padding:.3rem .8rem">' + l.map(function(x){ return '<div class="mz-satir" style="cursor:default"><div class="ic"><b>' + '★★★★★'.slice(0, x.stars || 0) + '<span style="opacity:.3">' + '★★★★★'.slice(0, 5 - (x.stars || 0)) + '</span> ' + es(x.name || '') + '</b><small style="white-space:normal">' + (x.t ? tarih(x.t) + ' · ' : '') + es(x.text || '') + '</small></div></div>'; }).join('') + '</div>' : '<div class="mz-bos">Yorum yok.</div>');
       });
     }
+  }
+
+  /* ══ ADIM 4 · madde 3: YÖNETİM TANIMI ══
+     Her uygulama kendi sitesinde yonetim.json yayınlar (test panelinde test/yonetim.json). Panel bu tanımdan "Oyun ayarları"
+     sekmesini kendisi çizer; yeni ayar ya da yeni uygulama için panel kodu değişmez. Biçim:
+       { "surum": 1, "bolumler": [ { "baslik": "…", "alanlar": [ { "anahtar": "zorluk", "ad": "Zorluk", "tur": "secim",
+         "secenekler": [["kolay","Kolay"],["normal","Normal"]], "varsayilan": "normal", "aciklama": "…" } ] } ] }
+     tur: anahtar (açık/kapalı) · sayi (min, max, adim) · metin · uzunMetin · secim · renk · gizli (yalnızca girişli oyuncu okur)
+     Değerler: uygulamaOzel/<uygulama> · gizliler: uygulamaGizli/<uygulama>/<anahtar>. Oyunda: Baglanti.ayar() / Baglanti.gizli(). */
+  V.tanim = {};
+  function tanimYukle(){
+    APPS.forEach(function(a){
+      if (!a.site || a.tur === 'veri' || V.tanim[a.k] !== undefined) return;
+      V.tanim[a.k] = null;
+      var adres = a.site + (TEST && a.tur !== 'arac' ? 'test/' : '') + 'yonetim.json';
+      fetch(adres + '?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+        if (j && Array.isArray(j.bolumler) && j.bolumler.length) { V.tanim[a.k] = j; if (secili === a.k) ciz({ zorla: 1 }); }
+      }).catch(function(){});
+    });
+  }
+  function ozelCiz(g, a){
+    var tn = V.tanim[a.k]; if (!tn) { g.innerHTML = '<div class="mz-bos">Bu uygulamanın ayar tanımı (yonetim.json) yok.</div>'; return; }
+    g.innerHTML = '<div class="mz-bos">Yükleniyor…</div>';
+    var gizliler = [];
+    tn.bolumler.forEach(function(b){ (b.alanlar || []).forEach(function(f){ if (f.tur === 'gizli') gizliler.push(f.anahtar); }); });
+    Promise.all([once(ON + 'uygulamaOzel/' + a.k)].concat(gizliler.map(function(k){ return once(ON + 'uygulamaGizli/' + a.k + '/' + k); }))).then(function(r){
+      var deger = r[0] || {}, gz = {}; gizliler.forEach(function(k, i){ gz[k] = r[i + 1]; });
+      var alan = function(f){
+        var id = 'mzO_' + f.anahtar, v = deger[f.anahtar] !== undefined ? deger[f.anahtar] : f.varsayilan;
+        var bas = '<div class="mz-sat"' + (f.tur === 'anahtar' ? '' : ' style="display:block"') + '><div><b>' + es(f.ad || f.anahtar) + '</b>' + (f.aciklama ? '<small>' + es(f.aciklama) + '</small>' : '') + '</div>';
+        if (f.tur === 'anahtar') return bas + '<label class="mz-anah"><input type="checkbox" id="' + id + '"' + (v ? ' checked' : '') + '><span></span></label></div>';
+        if (f.tur === 'secim') return bas + '<select class="mz-ara" id="' + id + '">' + (f.secenekler || []).map(function(o){ o = Array.isArray(o) ? o : [o, o]; return '<option value="' + es(o[0]) + '"' + (String(o[0]) === String(v) ? ' selected' : '') + '>' + es(o[1]) + '</option>'; }).join('') + '</select></div>';
+        if (f.tur === 'sayi') return bas + '<input type="text" inputmode="decimal" id="' + id + '" value="' + es(v == null ? '' : v) + '" placeholder="' + (f.min != null ? f.min : '') + (f.max != null ? ' – ' + f.max : '') + '"></div>';
+        if (f.tur === 'renk') return bas + '<input type="color" id="' + id + '" value="' + es(v || '#6d28d9') + '" style="margin-top:.5rem;width:64px;height:40px;border:0;background:none"></div>';
+        if (f.tur === 'uzunMetin') return bas + '<textarea id="' + id + '" maxlength="1000">' + es(v == null ? '' : v) + '</textarea></div>';
+        if (f.tur === 'gizli') { var x = gz[f.anahtar];
+          return bas + '<div style="font-size:.72rem;margin-top:.45rem">' + (x ? '<span class="mz-rozet yesil" style="margin:0">Kayıtlı · sonu …' + es(String(x).slice(-4)) + '</span> <button type="button" class="mz-ac-btn" data-gsil="' + es(f.anahtar) + '" style="color:#f87171">Kaldır</button>' : '<span class="mz-rozet turuncu" style="margin:0">Girilmemiş</span>') + '</div>' +
+            '<input type="password" id="' + id + '" autocomplete="off" placeholder="' + (x ? 'Değiştirmek için yeni değeri yazın' : 'Değeri yazın') + '"></div>'; }
+        return bas + '<input type="text" id="' + id + '" maxlength="1000" value="' + es(v == null ? '' : v) + '"' + (f.varsayilan ? ' placeholder="' + es(f.varsayilan) + '"' : '') + '></div>';
+      };
+      g.innerHTML = tn.bolumler.map(function(b){ return (b.baslik ? '<div class="mz-baslik">' + es(b.baslik) + '</div>' : '') + (b.alanlar || []).map(function(f){ return '<div class="mz-kutu">' + alan(f) + '</div>'; }).join(''); }).join('') +
+        '<button class="mz-btn" id="mzOzKaydet">Kaydet</button><p style="text-align:center;font-size:.66rem;color:var(--mu);margin:.6rem 0 0">' + (TEST ? 'Test paneli: yalnızca test sürümünü etkiler.' : 'Kaydedince uygulamada hemen geçerli olur.') + '</p>';
+      g.querySelectorAll('[data-gsil]').forEach(function(bt){ bt.onclick = function(){ var k = bt.getAttribute('data-gsil'); if (!confirm('Kayıtlı değer silinsin mi?')) return; R(ON + 'uygulamaGizli/' + a.k + '/' + k).remove().then(function(){ bildir('Silindi'); ozelCiz(g, a); }, function(e){ bildir('Olmadı: ' + hata(e)); }); }; });
+      g.querySelector('#mzOzKaydet').onclick = function(){
+        var yeni = { t: Date.now() }, gizliYaz = {}, hataVar = '';
+        tn.bolumler.forEach(function(b){ (b.alanlar || []).forEach(function(f){
+          var e = g.querySelector('#mzO_' + f.anahtar); if (!e || !/^[A-Za-z0-9_]{1,40}$/.test(f.anahtar)) return;
+          if (f.tur === 'anahtar') yeni[f.anahtar] = e.checked;
+          else if (f.tur === 'gizli') { var gv = (e.value || '').trim(); if (gv) gizliYaz[f.anahtar] = gv.slice(0, 500); }
+          else if (f.tur === 'sayi') { var t = String(e.value || '').trim().replace(',', '.'); if (!t) return; var n = Number(t);
+            if (!isFinite(n) || (f.min != null && n < f.min) || (f.max != null && n > f.max)) { hataVar = (f.ad || f.anahtar) + ' ' + (f.min != null ? f.min : '') + '–' + (f.max != null ? f.max : '') + ' arasında olmalı'; return; } yeni[f.anahtar] = n; }
+          else { var s2 = String(e.value || '').trim(); if (s2) yeni[f.anahtar] = s2.slice(0, 1000); }
+        }); });
+        if (hataVar) return bildir(hataVar);
+        var isler = [R(ON + 'uygulamaOzel/' + a.k).set(yeni)];
+        Object.keys(gizliYaz).forEach(function(k){ isler.push(R(ON + 'uygulamaGizli/' + a.k + '/' + k).set(gizliYaz[k])); });
+        Promise.all(isler).then(function(){ bildir(a.ad + ' ayarları kaydedildi'); ozelCiz(g, a); }, function(e){ bildir('Kaydedilemedi: ' + hata(e)); });
+      };
+    });
   }
 
   /* ── SEÇİCİ (logolu hap düğme) ── */
