@@ -599,12 +599,21 @@
         return bas + '<input type="text" id="' + id + '" maxlength="1000" value="' + es(v == null ? '' : v) + '"' + (f.varsayilan ? ' placeholder="' + es(f.varsayilan) + '"' : '') + '></div>';
       };
       g.innerHTML = tn.bolumler.map(function(b){ return (b.baslik ? '<div class="mz-baslik">' + es(b.baslik) + '</div>' : '') + (b.alanlar || []).map(function(f){ return '<div class="mz-kutu">' + alan(f) + '</div>'; }).join(''); }).join('') +
-        '<button class="mz-btn" id="mzOzKaydet">Kaydet</button><button class="mz-btn ikinci" id="mzOzSifirla">Varsayılana dön</button><p style="text-align:center;font-size:.66rem;color:var(--mu);margin:.6rem 0 0">' + (TEST ? 'Test paneli: yalnızca test sürümünü etkiler.' : 'Kaydedince uygulamada hemen geçerli olur.') + '</p>' +
+        '<button class="mz-btn" id="mzOzKaydet">Kaydet</button><button class="mz-btn ikinci" id="mzOzSifirla">Varsayılana dön</button>' + (TEST ? '<button class="mz-btn ikinci" id="mzOzKok">Bu ayarları köke de uygula</button>' : '') + '<p style="text-align:center;font-size:.66rem;color:var(--mu);margin:.6rem 0 0">' + (TEST ? 'Test paneli: yalnızca test sürümünü etkiler.' : 'Kaydedince uygulamada hemen geçerli olur.') + '</p>' +
         '<div class="mz-baslik">Değişiklik geçmişi</div>' + (function(){ var l = Object.values(gecmis).sort(function(x, y){ return (y.t || 0) - (x.t || 0); });
           return l.length ? '<div class="mz-kutu" style="padding:.3rem .8rem">' + l.map(function(x){ return '<div style="font-size:.72rem;padding:.4rem 0;border-bottom:1px solid var(--br)"><b>' + tarih(x.t) + '</b>' + (x.kim ? ' · ' + es(x.kim) : '') + (x.sifirla ? ' · <span style="color:#fbbf24">varsayılana döndü</span>' : '') +
             Object.keys(x.degisen || {}).map(function(k){ var d2 = x.degisen[k]; return '<div style="color:var(--mu)">' + es(adOf[k] || k) + ': ' + (d2 === 'gizli' ? 'değiştirildi' : es(gYaz(d2[0])) + ' → ' + es(gYaz(d2[1]))) + '</div>'; }).join('') + '</div>'; }).join('') + '</div>' : '<div class="mz-bos">Henüz değişiklik yok.</div>'; })();
       var kim = (function(){ var e = ((firebase.auth().currentUser || {}).email) || ''; var p = e.split('@'); return p.length === 2 ? p[0].slice(0, 2) + '***@' + p[1] : ''; })();
       var gecmisYaz = function(degisen, sifirla){ if (!Object.keys(degisen).length && !sifirla) return Promise.resolve(); var k = { t: Date.now(), degisen: degisen }; if (kim) k.kim = kim; if (sifirla) k.sifirla = true; return R(ON + 'uygulamaOzelGecmis/' + a.k).push(k).then(null, function(){}); };
+      // Kök yönetim paneli henüz yokken kökteki oyunun ayarları buradan verilir: kaydedilmiş test ayarları (gizliler dahil) köke kopyalanır.
+      if (g.querySelector('#mzOzKok')) g.querySelector('#mzOzKok').onclick = function(){
+        if (!confirm(a.ad + ': kaydedilmiş test ayarları (gizli değerler dahil) KÖKTEKİ (gerçek) uygulamaya da uygulansın mı?')) return;
+        var isler = [R('uygulamaOzel/' + a.k).set(Object.assign({}, deger, { t: Date.now() }))];
+        gizliler.forEach(function(k){ if (gz[k]) isler.push(R('uygulamaGizli/' + a.k + '/' + k).set(gz[k])); });
+        var dk = {}; Object.keys(deger).forEach(function(k){ if (k !== 't') dk[k] = [null, deger[k]]; }); gizliler.forEach(function(k){ if (gz[k]) dk[k] = 'gizli'; });
+        isler.push(R('uygulamaOzelGecmis/' + a.k).push({ t: Date.now(), degisen: dk, kim: (kim || 'test panelinden') }).then(null, function(){}));
+        Promise.all(isler).then(function(){ bildir(a.ad + ': ayarlar köke uygulandı'); }, function(e){ bildir('Olmadı: ' + hata(e)); });
+      };
       g.querySelector('#mzOzSifirla').onclick = function(){
         if (!confirm(a.ad + ' ayarları varsayılana dönsün mü? (Gizli değerler silinmez.)')) return;
         var degisen = {}; Object.keys(deger).forEach(function(k){ if (k !== 't') degisen[k] = [deger[k], null]; });
