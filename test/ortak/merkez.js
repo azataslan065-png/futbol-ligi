@@ -210,7 +210,7 @@
     var sekmeler = [['genel', 'Genel'], ['surum', 'Sürümler']];
     if (a.tur === 'oyun') sekmeler.push(['cevrim', 'Çevrim içi'], ['oyuncu', 'Oyuncular'], ['etkinlik', 'Etkinlikler'], ['skor', 'Skorlar']);
     if (a.tur === 'oyun' || (V.surum[a.k] && V.surum[a.k].umId)) sekmeler.push(['bildirim', 'Bildirim'], ['hata', 'Hatalar']);
-    if (V.tanim[a.k]) sekmeler.splice(1, 0, ['ozel', a.tur === 'oyun' ? 'Oyun ayarları' : 'Uygulama ayarları']);
+    if (V.tanim[a.k] || a.tur === 'oyun') sekmeler.splice(1, 0, ['ozel', a.tur === 'oyun' ? 'Oyun ayarları' : 'Uygulama ayarları']);
     if (!sekmeler.some(function(x){ return x[0] === sekme; })) sekme = 'genel';
     var d = durumOf(a);
     ic.innerHTML = '<div class="mz-sat" style="margin:.2rem 0 .7rem"><div style="display:flex;align-items:center;gap:.7rem;min-width:0"><img src="' + es(a.logo) + '" alt="" style="width:52px;height:52px;border-radius:14px" onerror="this.style.visibility=\'hidden\'">' +
@@ -568,13 +568,21 @@
       }).catch(function(){});
     });
   }
+  // Madde 32: ortak bağlantılı her oyunda geçerli ayarlar (baglanti.js uygular)
+  var ORTAK = { baslik: 'Ortak (bütün oyunlarda)', alanlar: [
+    { anahtar: 'misafirKapali', ad: 'Misafir girişini kapat', tur: 'anahtar', varsayilan: false, aciklama: 'Açıksa oyuna yalnızca hesapla girilir; misafir olarak oynayanlar giriş ekranına döner.' },
+    { anahtar: 'siralamaSayi', ad: 'Sıralamada görünen oyuncu sayısı', tur: 'sayi', min: 5, max: 100, varsayilan: 50 },
+    { anahtar: 'enDusukSurum', ad: 'Zorunlu en düşük sürüm', tur: 'metin', aciklama: 'Bundan eski sürümle açan oyuncu "Güncelleme gerekli" ekranını görür. Boşsa kapalı. Ör. 2026-11-30-A' } ] };
   function ozelCiz(g, a){
-    var tn = V.tanim[a.k]; if (!tn) { g.innerHTML = '<div class="mz-bos">Bu uygulamanın ayar tanımı (yonetim.json) yok.</div>'; return; }
+    var tn0 = V.tanim[a.k], tn = { bolumler: (a.tur === 'oyun' ? [ORTAK] : []).concat(tn0 ? tn0.bolumler : []) };
+    if (!tn.bolumler.length) { g.innerHTML = '<div class="mz-bos">Bu uygulamanın ayar tanımı (yonetim.json) yok.</div>'; return; }
     g.innerHTML = '<div class="mz-bos">Yükleniyor…</div>';
     var gizliler = [];
     tn.bolumler.forEach(function(b){ (b.alanlar || []).forEach(function(f){ if (f.tur === 'gizli') gizliler.push(f.anahtar); }); });
-    Promise.all([once(ON + 'uygulamaOzel/' + a.k)].concat(gizliler.map(function(k){ return once(ON + 'uygulamaGizli/' + a.k + '/' + k); }))).then(function(r){
-      var deger = r[0] || {}, gz = {}; gizliler.forEach(function(k, i){ gz[k] = r[i + 1]; });
+    Promise.all([once(ON + 'uygulamaOzel/' + a.k), R(ON + 'uygulamaOzelGecmis/' + a.k).orderByChild('t').limitToLast(20).once('value').then(function(x){ return x.val(); }, function(){ return null; })].concat(gizliler.map(function(k){ return once(ON + 'uygulamaGizli/' + a.k + '/' + k); }))).then(function(r){
+      var deger = r[0] || {}, gecmis = r[1] || {}, gz = {}; gizliler.forEach(function(k, i){ gz[k] = r[i + 2]; });
+      var adOf = {}; tn.bolumler.forEach(function(b){ (b.alanlar || []).forEach(function(f){ adOf[f.anahtar] = f.ad || f.anahtar; }); });
+      var gYaz = function(v){ return v === true ? 'açık' : v === false ? 'kapalı' : v == null || v === '' ? 'varsayılan' : String(v).slice(0, 40); };
       var alan = function(f){
         var id = 'mzO_' + f.anahtar, v = deger[f.anahtar] !== undefined ? deger[f.anahtar] : f.varsayilan;
         var bas = '<div class="mz-sat"' + (f.tur === 'anahtar' ? '' : ' style="display:block"') + '><div><b>' + es(f.ad || f.anahtar) + '</b>' + (f.aciklama ? '<small>' + es(f.aciklama) + '</small>' : '') + '</div>';
@@ -589,7 +597,17 @@
         return bas + '<input type="text" id="' + id + '" maxlength="1000" value="' + es(v == null ? '' : v) + '"' + (f.varsayilan ? ' placeholder="' + es(f.varsayilan) + '"' : '') + '></div>';
       };
       g.innerHTML = tn.bolumler.map(function(b){ return (b.baslik ? '<div class="mz-baslik">' + es(b.baslik) + '</div>' : '') + (b.alanlar || []).map(function(f){ return '<div class="mz-kutu">' + alan(f) + '</div>'; }).join(''); }).join('') +
-        '<button class="mz-btn" id="mzOzKaydet">Kaydet</button><p style="text-align:center;font-size:.66rem;color:var(--mu);margin:.6rem 0 0">' + (TEST ? 'Test paneli: yalnızca test sürümünü etkiler.' : 'Kaydedince uygulamada hemen geçerli olur.') + '</p>';
+        '<button class="mz-btn" id="mzOzKaydet">Kaydet</button><button class="mz-btn ikinci" id="mzOzSifirla">Varsayılana dön</button><p style="text-align:center;font-size:.66rem;color:var(--mu);margin:.6rem 0 0">' + (TEST ? 'Test paneli: yalnızca test sürümünü etkiler.' : 'Kaydedince uygulamada hemen geçerli olur.') + '</p>' +
+        '<div class="mz-baslik">Değişiklik geçmişi</div>' + (function(){ var l = Object.values(gecmis).sort(function(x, y){ return (y.t || 0) - (x.t || 0); });
+          return l.length ? '<div class="mz-kutu" style="padding:.3rem .8rem">' + l.map(function(x){ return '<div style="font-size:.72rem;padding:.4rem 0;border-bottom:1px solid var(--br)"><b>' + tarih(x.t) + '</b>' + (x.kim ? ' · ' + es(x.kim) : '') + (x.sifirla ? ' · <span style="color:#fbbf24">varsayılana döndü</span>' : '') +
+            Object.keys(x.degisen || {}).map(function(k){ var d2 = x.degisen[k]; return '<div style="color:var(--mu)">' + es(adOf[k] || k) + ': ' + (d2 === 'gizli' ? 'değiştirildi' : es(gYaz(d2[0])) + ' → ' + es(gYaz(d2[1]))) + '</div>'; }).join('') + '</div>'; }).join('') + '</div>' : '<div class="mz-bos">Henüz değişiklik yok.</div>'; })();
+      var kim = (function(){ var e = ((firebase.auth().currentUser || {}).email) || ''; var p = e.split('@'); return p.length === 2 ? p[0].slice(0, 2) + '***@' + p[1] : ''; })();
+      var gecmisYaz = function(degisen, sifirla){ if (!Object.keys(degisen).length && !sifirla) return Promise.resolve(); var k = { t: Date.now(), degisen: degisen }; if (kim) k.kim = kim; if (sifirla) k.sifirla = true; return R(ON + 'uygulamaOzelGecmis/' + a.k).push(k).then(null, function(){}); };
+      g.querySelector('#mzOzSifirla').onclick = function(){
+        if (!confirm(a.ad + ' ayarları varsayılana dönsün mü? (Gizli değerler silinmez.)')) return;
+        var degisen = {}; Object.keys(deger).forEach(function(k){ if (k !== 't') degisen[k] = [deger[k], null]; });
+        R(ON + 'uygulamaOzel/' + a.k).set({ t: Date.now() }).then(function(){ return gecmisYaz(degisen, true); }).then(function(){ bildir('Varsayılana döndü'); ozelCiz(g, a); }, function(e){ bildir('Olmadı: ' + hata(e)); });
+      };
       g.querySelectorAll('[data-gsil]').forEach(function(bt){ bt.onclick = function(){ var k = bt.getAttribute('data-gsil'); if (!confirm('Kayıtlı değer silinsin mi?')) return; R(ON + 'uygulamaGizli/' + a.k + '/' + k).remove().then(function(){ bildir('Silindi'); ozelCiz(g, a); }, function(e){ bildir('Olmadı: ' + hata(e)); }); }; });
       g.querySelector('#mzOzKaydet').onclick = function(){
         var yeni = { t: Date.now() }, gizliYaz = {}, hataVar = '';
@@ -602,8 +620,14 @@
           else { var s2 = String(e.value || '').trim(); if (s2) yeni[f.anahtar] = s2.slice(0, 1000); }
         }); });
         if (hataVar) return bildir(hataVar);
+        // varsayılanla aynı değer kaydedilmez (sonradan varsayılan değişirse oyun yenisini alır)
+        tn.bolumler.forEach(function(b){ (b.alanlar || []).forEach(function(f){ if (f.tur !== 'gizli' && yeni[f.anahtar] !== undefined && deger[f.anahtar] === undefined && String(yeni[f.anahtar]) === String(f.varsayilan)) delete yeni[f.anahtar]; }); });
+        var degisen = {};
+        Object.keys(yeni).concat(Object.keys(deger)).forEach(function(k){ if (k === 't' || degisen[k]) return; if (String(yeni[k]) !== String(deger[k])) degisen[k] = [deger[k] === undefined ? null : deger[k], yeni[k] === undefined ? null : yeni[k]]; });
+        Object.keys(gizliYaz).forEach(function(k){ degisen[k] = 'gizli'; });
         var isler = [R(ON + 'uygulamaOzel/' + a.k).set(yeni)];
         Object.keys(gizliYaz).forEach(function(k){ isler.push(R(ON + 'uygulamaGizli/' + a.k + '/' + k).set(gizliYaz[k])); });
+        isler.push(gecmisYaz(degisen));
         Promise.all(isler).then(function(){ bildir(a.ad + ' ayarları kaydedildi'); ozelCiz(g, a); }, function(e){ bildir('Kaydedilemedi: ' + hata(e)); });
       };
     });

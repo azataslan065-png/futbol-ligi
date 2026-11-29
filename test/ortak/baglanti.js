@@ -143,7 +143,7 @@
     else if (d.adim === 'ad') ic = '<p class="alt">Devam etmek için adını gir</p><div class="kutu">' +
       '<div class="alan"><label for="bgAd">Adın</label><input type="text" id="bgAd" maxlength="30" autocomplete="username" autocapitalize="words" value="' + es(d.ad) + '" placeholder="Adını yaz…"></div>' +
       '<button class="btn" id="bgDevam">Devam</button><p class="hata" id="bgHata"></p></div>' +
-      '<button class="btn ikinci" id="bgMisafir">Misafir olarak devam et</button>' +
+      (misafirAcik() ? '<button class="btn ikinci" id="bgMisafir">Misafir olarak devam et</button>' : '') +
       '<p class="alt" style="margin-top:12px;font-size:12px">Puan Tablosu ve SAHA hesabınla da girebilirsin.</p>';
     else if (d.adim === 'sifre' || d.adim === 'yeni') ic = '<p class="alt">' + (d.adim === 'yeni' ? 'Yeni hesap: ' : 'Hoş geldin, ') + '<b>' + es(d.ad) + '</b></p><div class="kutu">' +
       (d.adim === 'yeni' ? '<p class="bilgi">Bu adla bir hesap yok. Bir şifre belirle; bu hesap diğer uygulamalarda da geçerli olur.</p>' : '') +
@@ -153,7 +153,7 @@
       '<button class="btn" id="bgGiris">' + (d.adim === 'yeni' ? 'Hesap oluştur' : 'Giriş yap') + '</button><p class="hata" id="bgHata"></p></div>' +
       '<button class="bag" id="bgGeri">← Başka bir ad</button>';
     else if (d.adim === 'tasinmamis') ic = '<div class="kutu"><p class="bilgi"><b>' + es(d.ad) + '</b> hesabı henüz yeni giriş sistemine taşınmamış. Önce Puan Tablosu\'na bu adla bir kez giriş yap, sonra burada da girebilirsin.</p>' +
-      '<button class="btn" id="bgGeri2">Tamam</button></div><button class="btn ikinci" id="bgMisafir">Misafir olarak devam et</button>';
+      '<button class="btn" id="bgGeri2">Tamam</button></div>' + (misafirAcik() ? '<button class="btn ikinci" id="bgMisafir">Misafir olarak devam et</button>' : '');
     else if (d.adim === 'cevrimdisi') ic = '<p class="alt">İnternete bağlanılamadı. Çevrim dışı devam edebilirsin; giriş, internet gelince yapılır.</p>' +
       '<button class="btn" id="bgCevrimdisi">Çevrim dışı devam et</button><button class="btn ikinci" id="bgTekrar">Tekrar dene</button>';
     kok.innerHTML = '<div class="k">' + bas + ic + '<div class="surum">' + (TEST ? 'TEST · ' : '') + (SURUM ? 'Sürüm ' + es(SURUM) : '') + '</div></div>';
@@ -166,6 +166,7 @@
     if ($('bgCevrimdisi')) $('bgCevrimdisi').onclick = function(){ bitir({ ad: ls.al('ad') || 'Oyuncu', misafir: true, cevrimdisi: true }); };
     if ($('bgTekrar')) $('bgTekrar').onclick = basla;
   }
+  function misafirAcik(){ try { return !(B.ayar && B.ayar('misafirKapali', false) === true); } catch (e) { return true; } }
   function hata(t){ var e = document.getElementById('bgHata'); if (e) e.textContent = t || ''; }
   function mesgul(v){ ['bgDevam', 'bgGiris', 'bgMisafir'].forEach(function(i){ var b = document.getElementById(i); if (b) { b.disabled = v; if (v) b.dataset.y = b.textContent, b.textContent = 'Lütfen bekleyin…'; else if (b.dataset.y) b.textContent = b.dataset.y; } }); }
   function ekranAc(){
@@ -300,12 +301,18 @@
     e.innerHTML = '<div class="k">' + (LOGO ? '<img src="' + es(LOGO) + '" alt="" onerror="this.style.display=\'none\'">' : '') + '<h2></h2><p></p></div>';
     e.querySelector('h2').textContent = baslik; e.querySelector('p').textContent = metin || '';
   }
+  // "1.0.9" < "1.0.10" · "2026-11-30-A" < "2026-11-30-B": sayı parçaları sayı olarak, diğerleri yazı olarak karşılaştırılır
+  function surumKarsi(x, y){ var a = String(x).split(/[^0-9A-Za-z]+/), b = String(y).split(/[^0-9A-Za-z]+/);
+    for (var i = 0; i < Math.max(a.length, b.length); i++) { var p = a[i] || '0', q = b[i] || '0'; var c = /^\d+$/.test(p) && /^\d+$/.test(q) ? Number(p) - Number(q) : (p < q ? -1 : p > q ? 1 : 0); if (c) return c < 0 ? -1 : 1; }
+    return 0; }
   var stilVar = false; function stil2(){ if (!stilVar && !document.getElementById('bgStil')) stil(); }
   function kaldir(id){ var e = document.getElementById(id); if (e) e.remove(); }
   function tarihYaz(ms){ try { return new Date(ms).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
   function ayarUygula(){
     if (!document.body) { document.addEventListener('DOMContentLoaded', ayarUygula); return; }
     var a = ayar || {}, simdi = Date.now();
+    var enAz = B.ayar ? String(B.ayar('enDusukSurum', '') || '') : '';
+    if (enAz && SURUM && surumKarsi(SURUM, enAz) < 0) { perde('Güncelleme gerekli', 'Bu sürüm artık kullanılmıyor. Lütfen Uygulama Merkezi\'nden güncelleyin.'); return; }
     var zamanli = a.bakimBas && simdi >= a.bakimBas && (!a.bakimBit || simdi < a.bakimBit);
     var bakim = (a.bakim && !(a.bakimBit && simdi >= a.bakimBit)) || zamanli;
     var eng = engelKaydi && (!engelKaydi.bitis || simdi < engelKaydi.bitis);
@@ -492,7 +499,7 @@
       var lis = e.querySelector('.lis');
       var yukle2 = function(t){
         lis.innerHTML = '<div class="bos">Yükleniyor…</div>';
-        B.skorTablosu(t, 50).then(function(l){
+        B.skorTablosu(t, Math.max(5, Math.min(100, Number(B.ayar('siralamaSayi', 50)) || 50))).then(function(l){
           if (!l.length) { lis.innerHTML = '<div class="bos">Henüz kimse yok. İlk sen ol!</div>'; return; }
           lis.innerHTML = l.map(function(x, i){ return '<div class="sat' + (x.ben ? ' ben' : '') + '"><span class="sira">' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1) + '</span><span class="ad">' + es(x.ad) + (x.ben ? ' (sen)' : '') + '</span><span class="p">' + x.puan.toLocaleString('tr-TR') + '</span></div>'; }).join('') +
             (B.oyuncu && B.oyuncu.misafir ? '<div class="bos">Misafirler sıralamaya girmez. Sıralamaya girmek için giriş yapın.</div>' : '');
@@ -530,6 +537,9 @@
     db.ref(ON + 'uygulamaOzel/' + UYG).on('value', function(sn){
       B.ayarlar = sn.val() || {}; ls.yaz('ozel', JSON.stringify(B.ayarlar));
       try { window.dispatchEvent(new CustomEvent('baglanti:ayar', { detail: B.ayarlar })); } catch (e) {}
+      if (kok && (durum.adim === 'ad' || durum.adim === 'tasinmamis')) ciz();
+      if (B.oyuncu && B.oyuncu.misafir && !B.oyuncu.cevrimdisi && !misafirAcik()) { selam('Misafir girişi kapatıldı, lütfen giriş yapın'); B.cikis(); return; }
+      ayarUygula();
     }, function(){ ozelOk = false; });
   }
   var gizliOnb = {};
@@ -563,7 +573,7 @@
     }).then(function(u){
       var adK = ls.al('ad'), prK = ls.al('profil');
       if (u && !u.isAnonymous && /@saha-lig\.app$/i.test(u.email || '') && adK && prK) { durum.ad = adK; durum.profil = prK; return girdi(u.uid, false); }
-      if (u && u.isAnonymous && ls.al('misafir') === '1') return girdi(u.uid, true);
+      if (u && u.isAnonymous && ls.al('misafir') === '1' && misafirAcik()) return girdi(u.uid, true);
       durum.adim = 'ad'; ciz();
     }, function(){ durum.adim = 'cevrimdisi'; ciz(); });
   }
