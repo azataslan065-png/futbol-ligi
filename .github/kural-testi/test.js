@@ -175,7 +175,8 @@ const { ref, set, update, get, remove, runTransaction } = require('firebase/data
   // (2026-11-30) Ortak oyuncu bağlantısı: çevrim içi ve oyun kaydı yalnız kendi hesabına yazılır, yalnız yönetici okur
   await bek('OY: oyuncu kendi çevrim içi kaydını yazar', true, () => set(ref(ali, 'test/cevrimici/haykir/UA'), { ad: 'Ali', ekran: 'oyun', surum: '1.0', t: 1 }));
   await bek('OY: başkası adına çevrim içi yazılamaz', false, () => set(ref(ali, 'test/cevrimici/haykir/UV'), { ad: 'Veli', t: 1 }));
-  await bek('OY: oyuncu çevrim içi listesini okuyamaz', false, () => get(ref(ali, 'test/cevrimici/haykir')));
+  // test/ dalının tamamı oturum açan herkese okunur (test ortamı); gerçek dalda liste yalnız yöneticiye açık
+  await bek('OY: oyuncu (gerçek dal) çevrim içi listesini okuyamaz', false, () => get(ref(ali, 'cevrimici/haykir')));
   await bek('OY: yönetici çevrim içi listesini okur', true, () => get(ref(admin, 'test/cevrimici/haykir')));
   await bek('OY: misafir (anonim) kendi kaydını yazar', true, () => set(ref(anon, 'cevrimici/haykir/ANON1'), { ad: 'Misafir', misafir: true, t: 1 }));
   await bek('OY: bilinmeyen alan yazılamaz', false, () => set(ref(ali, 'test/oyunKayit/haykir/UA'), { t: 1, para: 999 }));
