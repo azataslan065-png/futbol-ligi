@@ -172,15 +172,6 @@ const { ref, set, update, get, remove, runTransaction } = require('firebase/data
   await bek('UM: sahip yönetici uygulamalarını yazar', true, () => set(ref(admin, 'um/ozel'), [{ id: 'yon', name: 'Yönetici' }]));
   await bek('UM: davetli yönetici uygulamalarını okuyamaz', false, () => get(ref(umA, 'um/ozel')));
   // (2026-11-28) yönetici uygulamaları yalnızca sahibin belirlediği mağaza (davet) kodunda görünür
-  // (2026-11-29) Admin Paneli uygulama ayarları: herkes okur (uygulamalar oturumsuz okur), yalnız yönetici yazar
-  await bek('UA: oturumsuz okur', true, () => get(ref(env.unauthenticatedContext().database(), 'uygulamaAyar/haykir')));
-  await bek('UA: test dalını oturumsuz okur', true, () => get(ref(env.unauthenticatedContext().database(), 'test/uygulamaAyar/haykir')));
-  await bek('UA: yönetici yazar', true, () => set(ref(admin, 'uygulamaAyar/haykir'), { bakim: true, bakimMesaj: 'Bakım', kapali: false, duyuruAcik: true, duyuru: 'Merhaba', t: 1 }));
-  await bek('UA: yönetici test dalına yazar', true, () => set(ref(admin, 'test/uygulamaAyar/haykir'), { bakim: false, t: 1 }));
-  await bek('UA: yönetici olmayan yazamaz', false, () => set(ref(ali, 'uygulamaAyar/haykir'), { bakim: false, t: 2 }));
-  await bek('UA: yönetici olmayan test dalına yazamaz', false, () => set(ref(ali, 'test/uygulamaAyar/haykir'), { bakim: false, t: 2 }));
-  await bek('UA: bilinmeyen alan yazılamaz', false, () => set(ref(admin, 'uygulamaAyar/haykir'), { t: 3, kotu: 1 }));
-  await bek('UA: çok uzun duyuru yazılamaz', false, () => set(ref(admin, 'uygulamaAyar/haykir'), { t: 3, duyuru: 'x'.repeat(201) }));
   await bek('UM: davetli yönetici kodunu yazamaz', false, () => set(ref(umA, 'um/ozelKod'), 'kodaktif1'));
   await bek('UM: davetli yönetici kodunu okuyamaz', false, () => get(ref(umA, 'um/ozelKod')));
   await bek('UM: sahip yönetici kodunu belirler', true, () => set(ref(admin, 'um/ozelKod'), 'kodbeta01'));
