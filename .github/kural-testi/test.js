@@ -249,6 +249,11 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   await bek('IZ: bütün listeler okunamaz', false, () => get(ref(acik, 'izleme')));
   await bek('IZ: zamansız kayıt reddedilir', false, () => set(ref(acik, IZ + '/kayit/abc2'), { title: 'x' }));
   await bek('IZ: geçersiz adres reddedilir', false, () => set(ref(acik, 'izleme/kisa/kayit/a'), { u: 1 }));
+  await bek('IZ: ayar (TMDB anahtarı) yazılır', true, () => set(ref(acik, IZ + '/ayar/tmdb'), { v: 'abc', u: 5 }));
+  await bek('IZ: ayar kendi adresinden okunur', true, () => get(ref(acik, IZ + '/ayar')));
+  await bek('IZ: bilinmeyen ayar reddedilir', false, () => set(ref(acik, IZ + '/ayar/adminPw'), { v: 'x', u: 5 }));
+  await bek('IZ: zamansız ayar reddedilir', false, () => set(ref(acik, IZ + '/ayar/theme'), { v: 'dark' }));
+  await bek('IZ: test ayarı da yazılır', true, () => set(ref(acik, 'izleme_test/0123456789abcdef0123456789abcdef/ayar/cfg'), { v: '{}', u: 5 }));
   // PARA KANITI (2026-11-30-G): para yalnızca geçerli kanıtla artar
   await env.withSecurityRulesDisabled(async (c) => { const db = c.database();
     await set(ref(db, 'test/kimlik/UC'), { p: 'v_can' }); await set(ref(db, 'test/userProfiles/v_can'), { name: 'Can', authUid: 'UC', authEposta: 'can@saha-lig.app' });
