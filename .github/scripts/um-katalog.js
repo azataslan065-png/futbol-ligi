@@ -20,6 +20,7 @@ const db = admin.database();
     console.log('UST_ALANLAR', Object.keys(kat).join(', '));
     if (K) console.log('KAYIT', JSON.stringify(apps.find((a) => a && a.id === K), null, 1));
     const b = (await db.ref('um/beta').once('value')).val() || {};
+    if (K === '*') Object.keys(b).forEach((k) => console.log('BETA_HEPSI', k, JSON.stringify(b[k]).slice(0, 400)));
     if (K) console.log('BETA', JSON.stringify(b[K] || (Array.isArray(b.apps) ? b.apps.find((a) => a && a.id === K) : null) || Object.keys(b)).slice(0, 3000));
   }
   process.exit(0);
