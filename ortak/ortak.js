@@ -1,3 +1,6 @@
+/* (2026-12-04) ORTAK_TABAN: bu dosyanın bulunduğu ortak/ klasörünün tam adresi. SAHA ayrı depoya (azataslan065-png.github.io/saha/) taşındı ve
+   ortak dosyaları futbol-ligi'den yükler; sayfanın yanına göre ('ortak/...') kurulan adresler yanlış klasöre gidiyordu. */
+window.ORTAK_TABAN = window.ORTAK_TABAN || (function(){try{var s=document.currentScript&&document.currentScript.src;if(s)return s.replace(/[^\/?#]*([?#].*)?$/,'')}catch(e){}return 'ortak/'})();
 /* ═══ ORTAK MODÜL (2026-10-26-E, onaylanan öneri 21) ══════════════════════════════════════════════════════════════════
    Puan Tablosu (index.html), admin paneli (admin.html) ve SAHA (saha.html) bu dosyayı paylaşır. Önceden aynı parçalar üç dosyada
    ayrı kopyalar halindeydi; bir düzeltme birinde yapılıp diğerinde unutulunca uygulamalar farklı davranıyordu.
@@ -1256,7 +1259,7 @@ var SahaSes = (function(){
   var ROL = { spiker:'fahrettin', yorumcu:'dfki', anons:'fettah' }, HIZ = { spiker:1.08, yorumcu:0.94, anons:1 };   // anons: stat spikeri (2026-10-31-F, robot ses kaldırıldı)
   var isci = null, hazir = {}, yuk = {}, bek = {}, n = 0, ctx = null, yuzde = {}, hata = '', dinleyici = [], calan = null, disBaglam = null, indir = 0;
   var ON = {}, ONS = [], OLC = { adet:0, oran:null, son:null, hiz:null };   // hiz: işçinin saf üretim süresi / ses süresi (ortalama)   // OLC: üretim hızı (oran: üretim süresi / ses süresi; 1'in üstü cihaz yetişemiyor)   // üretilmiş sesler (aynı cümle tekrar üretilmez: özet, gol videosu, tekrar)
-  function kok(){ try{ return new URL('ortak/ses/', location.href).href; }catch(e){ return 'ortak/ses/'; } }
+  function kok(){ try{ return new URL((window.ORTAK_TABAN || 'ortak/') + 'ses/', location.href).href; }catch(e){ return 'ortak/ses/'; } }
   function destek(){ try{ return !!(window.Worker && window.WebAssembly && window.caches && typeof BigInt64Array !== 'undefined'); }catch(e){ return false; } }
   function haber(){ dinleyici.forEach(function(f){ try{ f(); }catch(e){} }); }
   function baslat(){
@@ -1658,7 +1661,7 @@ var SahaMedya = (function(){
     if(_kapi !== null) return Promise.resolve(_kapi);
     if(_bekle) return _bekle;
     try{ var k = localStorage.getItem('sahaMedyaKapi'); if(k) _kapi = k; }catch(e){}
-    _bekle = fetch('ortak/medya-ayar.json?t=' + Math.floor(Date.now() / 600000), { cache:'no-store' })
+    _bekle = fetch((window.ORTAK_TABAN || 'ortak/') + 'medya-ayar.json?t=' + Math.floor(Date.now() / 600000), { cache:'no-store' })
       .then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; })
       .then(function(j){
         var u = (j && typeof j.kapi === 'string' && /^https:\/\//.test(j.kapi)) ? j.kapi.replace(/\/+$/, '') : '';

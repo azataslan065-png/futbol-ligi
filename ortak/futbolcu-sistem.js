@@ -128,7 +128,7 @@ const YUZLER={Standart:{},Köşeli:{jawW:.7,jawH:.6,chinW:.5,brow:.4,cheek:.2,he
 Kemikli:{cheek:.7,cheekF:-.7,brow:.5,noseB:.5,jawH:.3,eyeZ:-.4},Genç:{eyeS:.4,noseL:-.4,noseW:-.2,jawW:-.3,lipT:.4,brow:-.5,cheekF:.3},Sert:{brow:.8,eyeS:-.3,eyeA:-.3,jawW:.5,noseW:.4,lipT:-.4,chinF:.3,eyeZ:-.3},
 Uzun:{headH:.6,chinL:.6,noseL:.4,headW:-.4,foreH:.4},Dolgun_dudak:{noseW:.8,noseZ:.3,lipT:.6,mouthW:.3,jawW:.2,brow:.2},İnce:{headW:-.5,jawW:-.5,cheekF:-.5,noseW:-.4,lipT:-.3,chinW:-.4},
 Güçlü_çene:{jawW:.5,chinL:.5,chinF:.6,chinW:.4,jawH:.4,mouthW:.2},Çekik:{eyeA:.7,eyeS:-.2,eyeD:.2,cheek:.5,noseB:-.5,noseW:.3,brow:-.3}};
-var FS={C:C,AYAR:AYAR,VAR:VAR,YUZLER:YUZLER,KAPSIZ:{kazima:1,uc:1,mohawk:1,ustuzun:1},SACLAR:SACLAR,SAKALLAR:SAKALLAR,TENLER:TENLER,SACR:SACR,GOZR:GOZR,KLIP:KLIP,TIP:TIP,TAB:'ortak/'};
+var FS={C:C,AYAR:AYAR,VAR:VAR,YUZLER:YUZLER,KAPSIZ:{kazima:1,uc:1,mohawk:1,ustuzun:1},SACLAR:SACLAR,SAKALLAR:SAKALLAR,TENLER:TENLER,SACR:SACR,GOZR:GOZR,KLIP:KLIP,TIP:TIP,TAB:(window.ORTAK_TABAN||(function(){try{var s=document.currentScript&&document.currentScript.src;if(s)return s.replace(/[^\/?#]*([?#].*)?$/,'')}catch(e){}return 'ortak/'})())};
 FS.varsayilan=function(){var p={},t,i;for(var k in VAR)p[k]=VAR[k];for(t in AYAR)for(i=0;i<AYAR[t].length;i++)p[AYAR[t][i].k]=AYAR[t][i].d;delete p.klip;p.yuzG=1;p.yuzX=0;p.yuzY=0;p.yuzS=0;p.yuzR=0;return p};
 FS.farki=function(p){var d=FS.varsayilan(),o={};for(var k in d)if(k!=='klip'&&p[k]!==d[k]&&p[k]!==undefined)o[k]=p[k];if(p.yuzUrl)o.yuzUrl=p.yuzUrl;return o};
 FS.ac=function(g){var p=FS.varsayilan();if(g)for(var k in g)p[k]=g[k];return p};
