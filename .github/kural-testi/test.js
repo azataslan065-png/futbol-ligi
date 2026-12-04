@@ -242,6 +242,13 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   await env.withSecurityRulesDisabled(c => set(ref(c.database(), 'userProfiles/v_kokali'), { name: 'KökAli', authEposta: 'kokali@saha-lig.app' }));
   await bek('KK: kök kimlik bağı kendi e-postasıyla', true, () => set(ref(k('UK', 'kokali@saha-lig.app'), 'kimlik/UK'), { p: 'v_kokali', ts: 1 }));
   await bek('KK: kök kimlik başkasının profiline bağlanamaz', false, () => set(ref(k('UZ', 'z@saha-lig.app'), 'kimlik/UZ'), { p: 'v_kokali', ts: 1 }));
+  // İZLEME LİSTEM eşitlemesi (koddan türetilen gizli adres)
+  const IZ = 'izleme/0123456789abcdef0123456789abcdef', acik = env.unauthenticatedContext().database();
+  await bek('IZ: oturumsuz kayıt yazılır', true, () => set(ref(acik, IZ + '/kayit/abc1'), { title: 'Dune', u: 1 }));
+  await bek('IZ: kendi adresi okunur', true, () => get(ref(acik, IZ + '/kayit')));
+  await bek('IZ: bütün listeler okunamaz', false, () => get(ref(acik, 'izleme')));
+  await bek('IZ: zamansız kayıt reddedilir', false, () => set(ref(acik, IZ + '/kayit/abc2'), { title: 'x' }));
+  await bek('IZ: geçersiz adres reddedilir', false, () => set(ref(acik, 'izleme/kisa/kayit/a'), { u: 1 }));
   // PARA KANITI (2026-11-30-G): para yalnızca geçerli kanıtla artar
   await env.withSecurityRulesDisabled(async (c) => { const db = c.database();
     await set(ref(db, 'test/kimlik/UC'), { p: 'v_can' }); await set(ref(db, 'test/userProfiles/v_can'), { name: 'Can', authUid: 'UC', authEposta: 'can@saha-lig.app' });
