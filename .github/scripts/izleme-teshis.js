@@ -9,6 +9,10 @@ admin.initializeApp({ credential: admin.credential.cert(JSON.parse(fs.readFileSy
     const gez = canli.filter((x) => /Gezegenimizde/i.test(x.title || '')).map((x) => (x.poster ? 'A' : '-') + ':' + new Date(x.u || 0).toISOString().slice(5, 16));
     console.log('ADRES', id.slice(0, 6), 'kayit', canli.length, 'silinen', k.length - canli.length, 'afisli', canli.filter((x) => x.poster).length,
       'ayar', Object.keys(d.ayar || {}).join(','), 'son', new Date(son).toISOString(), 'gezegen', gez.join(' '));
+    // son 2 saatte değişenler ve afişsizler (yalnızca kimlik, ad uzunluğu değil ad: kullanıcının kendi listesi, teşhis için)
+    const yeni = Object.entries(d.kayit || {}).filter(([, x]) => (x.u || 0) > Date.now() - 4 * 3600e3).map(([k, x]) => k + (x.silindi ? '(silindi)' : '') + '@' + new Date(x.u).toISOString().slice(11, 19) + (x.poster ? '+A' : '-A'));
+    console.log('SON4SAAT', yeni.length, yeni.slice(0, 40).join(' '));
+    console.log('AFISSIZ', canli.filter((x) => !x.poster).map((x) => (x.title || '').slice(0, 30)).join(' | '));
   }
   process.exit(0);
 })().catch((e) => { console.error('HATA', e.message); process.exit(1); });
