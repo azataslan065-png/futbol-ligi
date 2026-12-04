@@ -37,6 +37,7 @@
     { k: 'uyanan-savasci', tur: 'oyun', ad: 'Uyanan Savaşçı', logo: GH + 'uyanan-savasci/app-icon-192.png', paket: ['com.azat.uyanansavasci'], site: GH + 'uyanan-savasci/' },
     { k: 'hayal-motoru', tur: 'oyun', ad: 'Hayal Motoru', logo: GH + 'hayal-motoru/app-icon-192.png', paket: ['com.azat.hayalmotoru'], site: GH + 'hayal-motoru/' },
     { k: 'cizim-atolyesi', tur: 'oyun', ad: 'Çizim Atölyesi', logo: GH + 'cizim-atolyesi/app-icon-192.png', paket: ['com.azat.cizim'], site: GH + 'cizim-atolyesi/' },
+    { k: 'izleme-listem', tur: 'arac', ad: 'İzleme Listem', logo: GH + 'izleme-listem/icon-192.png', paket: ['com.azat.izlemelistem'], site: GH + 'izleme-listem/' },
     { k: 'kumanda', tur: 'arac', ad: 'Kumanda', logo: GH + 'kumanda/ikon-192.png', paket: ['com.azat.kumanda'], site: GH + 'kumanda/' },
     { k: 'kumbara', tur: 'ozel', ad: 'Kumbara', logo: GH + 'kumbara/icon-192.png', paket: [], site: GH + 'kumbara/' },
     { k: 'kapisma-tablosu', tur: 'arac', ad: 'Kapışma Tablosu', logo: GH + 'kapisma-tablosu/icon-192.png', paket: [], site: GH + 'kapisma-tablosu/', yonetim: GH + 'kapisma-tablosu/' + (TEST ? 'test/' : '') + 'futbol-admin-18e8n7.html' },
