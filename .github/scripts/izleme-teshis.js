@@ -12,7 +12,7 @@ admin.initializeApp({ credential: admin.credential.cert(JSON.parse(fs.readFileSy
     // son 2 saatte değişenler ve afişsizler (yalnızca kimlik, ad uzunluğu değil ad: kullanıcının kendi listesi, teşhis için)
     const yeni = Object.entries(d.kayit || {}).filter(([, x]) => (x.u || 0) > Date.now() - 4 * 3600e3).map(([k, x]) => k + (x.silindi ? '(silindi)' : '') + '@' + new Date(x.u).toISOString().slice(11, 19) + (x.poster ? '+A' : '-A'));
     console.log('SON4SAAT', yeni.length, yeni.slice(0, 40).join(' '));
-    console.log('AFISSIZ', canli.filter((x) => !x.poster).map((x) => (x.title || '').slice(0, 30)).join(' | '));
+    canli.filter((x) => !x.poster).forEach((x) => console.log('AFISSIZ', JSON.stringify({ t: x.title, c: x.category, tip: x.tmdbType, id: x.tmdbId, y: x.year, s: x.series, o: x.order, g: x.genre })));
   }
   process.exit(0);
 })().catch((e) => { console.error('HATA', e.message); process.exit(1); });
