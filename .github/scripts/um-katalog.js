@@ -16,6 +16,12 @@ const db = admin.database();
     await db.ref('um/testAcik').set(Object.keys(acik).length ? acik : null);
     console.log('TESTACIK', Object.keys(acik).join(', ')); process.exit(0);
   }
+  if (process.env.ISLEM === 'betaurl') {   // KIMLIK=uygulama, ADRES=yeni test sitesi adresi (yalnızca test kaydı varsa)
+    const r = db.ref('um/beta/' + K); const v = (await r.once('value')).val();
+    if (!v) { console.log('BETA YOK', K); process.exit(0); }
+    await r.child('webUrl').set(process.env.ADRES); console.log('BETAURL', K, process.env.ADRES);
+    console.log('TESTACIK_SIMDI', JSON.stringify((await db.ref('um/testAcik').once('value')).val())); process.exit(0);
+  }
   if (process.env.ISLEM === 'ekle') {
     const y = JSON.parse(fs.readFileSync(process.env.EKLE, 'utf8')).katalog;
     const i = apps.findIndex((a) => a && a.id === y.id);
