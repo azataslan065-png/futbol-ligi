@@ -11,7 +11,7 @@ const DB = 'https://superlig-208e3-default-rtdb.europe-west1.firebasedatabase.ap
   const tok = (await (await auth.getClient()).getAccessToken()).token;
   const al = async (y, q) => { const r = await fetch(DB + y + '.json' + (q || ''), { headers: { Authorization: 'Bearer ' + tok } }); return r.ok ? r.json() : null; };
   const dene = async u => { try { const c = new AbortController(); setTimeout(() => c.abort(), 12000); const r = await fetch(u, { headers: { Range: 'bytes=0-511' }, signal: c.signal }); return r.status + ' ' + (r.headers.get('content-type') || ''); } catch (e) { return 'HATA ' + e.message.slice(0, 40); } };
-  for (const kok of ['', 'test/']) {
+  for (const kok of ['']) {
     const ust = await al(kok === '' ? '' : 'test', '?shallow=true') || {};
     const H = {}, ornek = {}, dal = {};
     for (const k of Object.keys(ust)) {
@@ -27,6 +27,11 @@ const DB = 'https://superlig-208e3-default-rtdb.europe-west1.firebasedatabase.ap
     Object.entries(dal).sort((a, b) => b[1] - a[1]).slice(0, 60).forEach(([d, n]) => console.log('  ' + n + ' × ' + d));
     console.log('-- örnek deneme (sunucu başına 4)');
     for (const h of Object.keys(ornek)) for (const [y, u] of ornek[h].slice(0, 4)) console.log('  ' + (await dene(u)).padEnd(28) + ' ' + y.slice(0, 70) + ' | ' + u.slice(0, 110));
+    // Supabase dosyalarının başka depoda kopyası var mı (B2 kapısı / ImageKit, aynı yol)?
+    { const sbl = Object.keys(ornek).filter(h => /supabase/.test(h)).flatMap(h => ornek[h]).slice(0, 6);
+      for (const [y, u] of sbl) { const yol = u.replace(/^.*\/object\/public\/[^/]+\//, ''), kv = u.replace(/^.*\/object\/public\//, '');
+        for (const a of ['https://lig-medya.azataslan065.workers.dev/b2/' + yol, 'https://lig-medya.azataslan065.workers.dev/b2/' + kv, 'https://ik.imagekit.io/4ep96k51t/' + yol, 'https://ik.imagekit.io/4ep96k51t/' + kv])
+          console.log('  KOPYA? ' + (await dene(a)).padEnd(26) + ' ' + a.slice(0, 120)); } }
     const sb = Object.keys(ornek).filter(h => /supabase/.test(h));
     for (const h of sb) { let ok = 0, kirik = 0; const K = []; for (const [y, u] of ornek[h]) { const d = await dene(u); if (/^2/.test(d)) ok++; else { kirik++; if (K.length < 15) K.push(d + ' ' + y.slice(0, 70)); } } console.log('-- SUPABASE ' + h + ': açılan ' + ok + ', kırık ' + kirik); K.forEach(x => console.log('     ' + x)); }
   }
