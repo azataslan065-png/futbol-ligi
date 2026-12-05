@@ -31,6 +31,9 @@ const db = admin.database();
   } else {
     console.log('KIMLIKLER', apps.map((a) => a && a.id).join(', '));
     console.log('UST_ALANLAR', Object.keys(kat).join(', '));
+    const oz = (await db.ref('um/ozel').once('value')).val() || []; console.log('OZEL_KIMLIK', (Array.isArray(oz) ? oz : Object.values(oz)).map((x) => x && x.id + '=' + (x.beta && x.beta.webUrl || '')).join(', '));
+    console.log('TESTACIK_SIMDI', JSON.stringify((await db.ref('um/testAcik').once('value')).val()));
+    console.log('ADRESLER', apps.map((x) => x && x.id + '=' + (x.webUrl || x.kaynak || '')).join(' | '));
     if (K) console.log('KAYIT', JSON.stringify(apps.find((a) => a && a.id === K), null, 1));
     const b = (await db.ref('um/beta').once('value')).val() || {};
     if (K === '*') Object.keys(b).forEach((k) => console.log('BETA_HEPSI', k, JSON.stringify(b[k]).slice(0, 400)));
