@@ -17,25 +17,28 @@ const sifre = pw => 'SAHA·' + String(pw);
     say.toplam++;
     if (!v || typeof v !== 'object') continue;
     if (v.authUid && v.authEposta) { say.tasinmis++; if (v.password && !DENEME) await db.ref(ONEK + 'userProfiles/' + p + '/password').remove(); continue; }
-    if (!v.password) { say.sifresiz++; continue; }
-    say.tasinacak++;
+    if (!v.password && !v.tempPassword) { say.sifresiz++; continue; }
+    // (2026-12-05) Yöneticinin geçici şifre gönderdiği (sıfırlama bekleyen) hesap: yönetici sıfırlamasıyla aynı model -
+    // hesap geçici şifreyle açılır, sifreYenile işareti konur; kullanıcı geçici şifreyle girip hemen yeni şifresini belirler.
+    const gecici = !!v.tempPassword;
+    say.tasinacak++; if (gecici) say.gecici = (say.gecici || 0) + 1;
     if (DENEME) continue;
     try {
       const s = Number(v.authSurum) || 0, e = eposta(p, s);
       let u;
-      try { u = await auth.createUser({ email: e, password: sifre(v.password) }); }
+      try { u = await auth.createUser({ email: e, password: sifre(gecici ? v.tempPassword : v.password) }); }
       catch (err) {
         if (err.code !== 'auth/email-already-exists') throw err;
         u = await auth.getUserByEmail(e);
-        await auth.updateUser(u.uid, { password: sifre(v.password) });
+        await auth.updateUser(u.uid, { password: sifre(gecici ? v.tempPassword : v.password) });
       }
       const simdi = Date.now();
-      await db.ref(ONEK + 'userProfiles/' + p).update({ authEposta: e, authSurum: s, authUid: u.uid, authTs: simdi, password: null });
+      await db.ref(ONEK + 'userProfiles/' + p).update(Object.assign({ authEposta: e, authSurum: s, authUid: u.uid, authTs: simdi, password: null }, gecici ? { sifreYenile: true } : {}));
       await db.ref(ONEK + 'kimlik/' + u.uid).set({ p, ts: simdi, kaynak: 'toplu' });
       say.tasindi++;
     } catch (err) { say.hata++; hatalar.push(p + ': ' + (err.code || err.message)); }
   }
-  const ozet = `${ORTAM} · ${DENEME ? 'DENEME (yazılmadı)' : 'GERÇEK'} · profil ${say.toplam} · zaten taşınmış ${say.tasinmis} · şifresiz (girişte şifre belirleyecek) ${say.sifresiz} · taşınacak ${say.tasinacak} · taşındı ${say.tasindi} · hata ${say.hata}`;
+  const ozet = `${ORTAM} · ${DENEME ? 'DENEME (yazılmadı)' : 'GERÇEK'} · profil ${say.toplam} · zaten taşınmış ${say.tasinmis} · şifresiz (girişte şifre belirleyecek) ${say.sifresiz} · taşınacak ${say.tasinacak} (geçici şifreli ${say.gecici || 0}) · taşındı ${say.tasindi} · hata ${say.hata}`;
   console.log((say.hata ? '::warning::' : '::notice::') + 'Kimlik toplu taşıma: ' + ozet);
   hatalar.slice(0, 20).forEach(h => console.log('::warning::' + h));
   process.exit(0);
