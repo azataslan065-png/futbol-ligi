@@ -75,8 +75,9 @@ const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const y of yerler) {
     const yeni = harita[y.url.split('#')[0]];
     if (!yeni) { kalan++; continue; }
-    const ref = db.ref(y.yol), r = await ref.transaction((v) => (v === y.url ? yeni : undefined));
-    if (r.committed) yazildi++;
+    // (transaction ilk çağrıda null görür ve iptal eder; bu yüzden oku-karşılaştır-yaz)
+    const ref = db.ref(y.yol), simdi = (await ref.once('value')).val();
+    if (simdi === y.url) { await ref.set(yeni); yazildi++; }
   }
   await db.ref('medyaAyar/_sinir/muaf/' + OZ).remove();
   console.log(`SONUÇ ${KAPSAM}: ${tamam} dosya yüklendi, ${hata} yüklenemedi · ${yazildi} adres değişti, ${kalan} adres eski kaldı`);
