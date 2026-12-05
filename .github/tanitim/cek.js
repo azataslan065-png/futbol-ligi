@@ -2,7 +2,7 @@ const {chromium}=require('playwright');
 (async()=>{
   const W=+process.env.GEN||1280,H=+process.env.YUK||720;
   const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']});
-  const c=await b.newContext({viewport:{width:W,height:H},deviceScaleFactor:1920/W,locale:'tr-TR',timezoneId:'Europe/Istanbul'});
+  const c=await b.newContext({viewport:{width:W,height:H},deviceScaleFactor:W>800?1920/W:3,locale:'tr-TR',timezoneId:'Europe/Istanbul'});
   const p=await c.newPage();const er=[];p.on('pageerror',e=>er.push(e.message));
   await p.goto('https://azataslan065-png.github.io/futbol-ligi/index.html?t='+Date.now(),{waitUntil:'domcontentloaded'});
   await p.waitForTimeout(9000);
@@ -10,7 +10,7 @@ const {chromium}=require('playwright');
   await cek('acilis');
   console.log('GORUNUR', await p.evaluate(()=>[...document.querySelectorAll('button,[onclick]')].filter(e=>e.offsetParent&&e.getBoundingClientRect().width>40).slice(0,40).map(e=>(e.id||'')+':'+(e.getAttribute('onclick')||'').slice(0,40)+':'+e.textContent.trim().slice(0,25)).join(' | ')));
   // giriş ekranı: veritabanına giriş yazılmasın diye gerçek giriş yapılmaz, ekran yalnızca gizlenir (veriler zaten yüklü)
-  await p.evaluate(()=>{try{window._userName='Tanitim'}catch(e){};const l=document.getElementById('loginScreen');if(l)l.style.display='none';try{localStorage.setItem('pt_turGoruldu','1')}catch(e){}});
+  await p.evaluate(()=>{try{window._userName='Tanitim'}catch(e){};const l=document.getElementById('loginScreen');if(l)l.style.display='none';try{selectMode('standings')}catch(e){console.log('selectMode',e.message)}try{localStorage.setItem('pt_turGoruldu','1')}catch(e){}});
   await p.waitForTimeout(2500);await cek('giris-sonrasi');
   // mod ekranı varsa ilk ligi seç
   const mod=await p.$('#modeScreen');if(mod&&await mod.isVisible()){const k=await p.$('#modeScreen [onclick]');if(k){await k.click();await p.waitForTimeout(5000);}await cek('lig');}
