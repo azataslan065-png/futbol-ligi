@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
   const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']});
   const c=await b.newContext({viewport:{width:W,height:H},deviceScaleFactor:W>800?1920/W:3,locale:'tr-TR',timezoneId:'Europe/Istanbul'});
   const p=await c.newPage();const er=[];p.on('pageerror',e=>er.push(e.message));
-  await p.goto('https://azataslan065-png.github.io/futbol-ligi/index.html?t='+Date.now(),{waitUntil:'domcontentloaded'});
+  await p.goto('https://azataslan065-png.github.io/futbol-ligi/'+(process.env.YOL||'index.html')+'?t='+Date.now(),{waitUntil:'domcontentloaded'});
   await p.waitForTimeout(9000);
   let n=0;const cek=async(ad)=>{n++;await p.screenshot({path:`out/${String(n).padStart(2,'0')}-${ad}.png`});};
   await cek('acilis');
