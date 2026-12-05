@@ -9,6 +9,9 @@ const {chromium}=require('playwright');
   let n=0;const cek=async(ad)=>{n++;await p.screenshot({path:`out/${String(n).padStart(2,'0')}-${ad}.png`});};
   await cek('acilis');
   console.log('GORUNUR', await p.evaluate(()=>[...document.querySelectorAll('button,[onclick]')].filter(e=>e.offsetParent&&e.getBoundingClientRect().width>40).slice(0,40).map(e=>(e.id||'')+':'+(e.getAttribute('onclick')||'').slice(0,40)+':'+e.textContent.trim().slice(0,25)).join(' | ')));
+  // giriş ekranı: veritabanına giriş yazılmasın diye gerçek giriş yapılmaz, ekran yalnızca gizlenir (veriler zaten yüklü)
+  await p.evaluate(()=>{try{window._userName='Tanitim'}catch(e){};const l=document.getElementById('loginScreen');if(l)l.style.display='none';try{localStorage.setItem('pt_turGoruldu','1')}catch(e){}});
+  await p.waitForTimeout(2500);await cek('giris-sonrasi');
   // mod ekranı varsa ilk ligi seç
   const mod=await p.$('#modeScreen');if(mod&&await mod.isVisible()){const k=await p.$('#modeScreen [onclick]');if(k){await k.click();await p.waitForTimeout(5000);}await cek('lig');}
   const sek=await p.evaluate(()=>[...document.querySelectorAll('.ni')].map(e=>e.getAttribute('onclick')||e.dataset.tab||e.textContent.trim()));
@@ -17,12 +20,12 @@ const {chromium}=require('playwright');
   for(const id of ids){
     const ok=await p.evaluate((id)=>{const el=[...document.querySelectorAll('.ni')].find(e=>(e.getAttribute('onclick')||'').includes("'"+id+"'"));if(!el||typeof switchTab!=='function')return false;switchTab(id,el);return true},id);
     if(!ok){console.log('YOK',id);continue}
-    await p.waitForTimeout(3500);await cek(id);
+    await p.waitForTimeout(3500);await p.evaluate(()=>{try{if(typeof turKapat==='function')turKapat()}catch(e){}});await cek(id);
     await p.mouse.wheel(0,H*0.8);await p.waitForTimeout(1500);await cek(id+'-asagi');
     await p.evaluate(()=>window.scrollTo(0,0));
   }
   // takım detayı
   try{await p.evaluate(()=>{const el=[...document.querySelectorAll('.ni')].find(e=>(e.getAttribute('onclick')||'').includes("'standings'"));switchTab('standings',el)});await p.waitForTimeout(2500);
-    const t=await p.$('[onclick^="showTeamDetail"]');if(t){await t.click();await p.waitForTimeout(3500);await cek('takim');}}catch(e){console.log('takim',e.message)}
+    const tid=await p.evaluate(()=>{const e=document.querySelector('[onclick^="showTeamDetail"]');return e?e.getAttribute('onclick'):null});if(tid){await p.evaluate(s=>eval(s),tid);await p.waitForTimeout(3500);await cek('takim');}}catch(e){console.log('takim',e.message)}
   console.log('HATA',JSON.stringify(er.slice(0,8)));await b.close();
 })();
