@@ -190,6 +190,15 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   await bek('UM: testi açılmayan uygulama için jeton üretilemez', false, () => set(ref(umA, 'um/testGiris/abcdefghijklmnopqrstuvwx2'), { app: 'a2', t: serverTimestamp() }));
   await bek('UM: kapalı test için jeton üretilemez', false, async () => { await set(ref(admin, 'um/testAcik/a1'), false); return set(ref(umA, 'um/testGiris/abcdefghijklmnopqrstuvwx3'), { app: 'a1', t: serverTimestamp() }); });
   await bek('UM: davetsiz jeton üretemez', false, () => set(ref(umX, 'um/testGiris/abcdefghijklmnopqrstuvwx4'), { app: 'a1', t: serverTimestamp() }));
+  // (2026-12-05) Zamanlı test: anahtar yalnızca sunucu saatine göre aralığın içinde üretilir
+  const SA = Date.now();
+  await bek('UM: zamanlı test aralığı yazılır', true, () => set(ref(admin, 'um/testAcik/a1'), { bas: SA + 3600e3, bit: 0 }));
+  await bek('UM: testAcik bozuk biçim reddedilir', false, () => set(ref(admin, 'um/testAcik/a1'), { bas: 'yarin', bit: 0 }));
+  await bek('UM: başlamamış test için jeton üretilemez', false, () => set(ref(umA, 'um/testGiris/zamanlizamanlizamanli0001'), { app: 'a1', t: serverTimestamp() }));
+  await bek('UM: bitmiş test için jeton üretilemez', false, async () => { await set(ref(admin, 'um/testAcik/a1'), { bas: 0, bit: SA - 60e3 }); return set(ref(umA, 'um/testGiris/zamanlizamanlizamanli0002'), { app: 'a1', t: serverTimestamp() }); });
+  await bek('UM: aralıktaki test için jeton üretilir', true, async () => { await set(ref(admin, 'um/testAcik/a1'), { bas: SA - 60e3, bit: SA + 3600e3 }); return set(ref(umA, 'um/testGiris/zamanlizamanlizamanli0003'), { app: 'a1', t: serverTimestamp() }); });
+  await bek('UM: süresiz aralık (bit 0) açıktır', true, async () => { await set(ref(admin, 'um/testAcik/a1'), { bas: 0, bit: 0 }); return set(ref(umA, 'um/testGiris/zamanlizamanlizamanli0004'), { app: 'a1', t: serverTimestamp() }); });
+  await bek('UM: davetli başka uygulamanın test aralığını değiştiremez', false, () => set(ref(umA, 'um/testAcik/a1'), true));
   await bek('UM: sahip yönetici uygulamalarını yazar', true, () => set(ref(admin, 'um/ozel'), [{ id: 'yon', name: 'Yönetici' }]));
   await bek('UM: davetli yönetici uygulamalarını okuyamaz', false, () => get(ref(umA, 'um/ozel')));
   // (2026-11-28) yönetici uygulamaları yalnızca sahibin belirlediği mağaza (davet) kodunda görünür
@@ -343,6 +352,11 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   await bek('UM: sahip geliştirici kodu oluşturur', true, () => set(ref(admin, 'um/gelistirici/gelkod01'), { name: 'Dev', active: true }));
   await bek('UM: geçersiz geliştirici koduyla bağlanılamaz', false, () => set(ref(umX, 'um/gclaims/UM_X'), 'uydurma'));
   await bek('UM: geliştirici koduyla bağlanılır', true, () => set(ref(umX, 'um/gclaims/UM_X'), 'gelkod01'));
+  await bek('UM: geliştirici kendi uygulamasının testini açar', true, () => set(ref(umX, 'um/testAcik/g-gelkod01-oyunum'), { bas: 0, bit: Date.now() + 864e5 }));
+  await bek('UM: geliştirici başkasının testini açamaz', false, () => set(ref(umX, 'um/testAcik/g-baskakod-oyun'), true));
+  await bek('UM: geliştirici yönetici uygulamasının testini açamaz', false, () => set(ref(umX, 'um/testAcik/a1'), true));
+  await bek('UM: geliştirici kendi testine giriş anahtarı üretir', true, () => set(ref(umX, 'um/testGiris/gelistiricitestanahtari1'), { app: 'g-gelkod01-oyunum', t: serverTimestamp() }));
+  await bek('UM: davetli geliştirici testine anahtar üretir', true, () => set(ref(umB, 'um/testGiris/gelistiricitestanahtari2'), { app: 'g-gelkod01-oyunum', t: serverTimestamp() }));
   await bek('UM: geliştirici kendi uygulamasını onaysız yayınlar', true, () => set(ref(umX, 'um/gapps/gelkod01/oyunum'), { name: 'Oyunum', apkUrl: 'yukleniyor:0123456789abcdef' }));
   await bek('UM: geliştirici dosya parçası yükler', true, () => set(ref(umX, 'um/parca/gelkod01/0123456789abcdef/0'), 'QUJD'));
   await bek('UM: geliştirici dosya künyesi yazar', true, () => set(ref(umX, 'um/yukleme/gelkod01/0123456789abcdef'), { app: 'oyunum', alan: 'apk', boyut: 3, parca: 1, t: 1, durum: 'hazir' }));
