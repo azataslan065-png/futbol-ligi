@@ -169,6 +169,17 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   await bek('UM: testi açılan kişi o uygulamanın testini okur', true, () => get(ref(umA, 'um/beta/a1')));
   await bek('UM: testi açılmayan uygulamanın testini okuyamaz', false, () => get(ref(umA, 'um/beta/a2')));
   await bek('UM: tek test açılan kişi tüm test listesini okuyamaz', false, () => get(ref(umA, 'um/beta')));
+  // (2026-12-05) Test erişim kapısı: açık/kapalı herkese açık, giriş jetonunu yalnızca o testi açılmış davetli (ya da sahip) üretir
+  await bek('UM: testAcik herkese açık okunur', true, () => get(ref(anon, 'um/testAcik')));
+  await bek('UM: davetli testAcik yazamaz', false, () => set(ref(umA, 'um/testAcik/a1'), true));
+  await bek('UM: sahip testi açar', true, () => set(ref(admin, 'um/testAcik/a1'), true));
+  await bek('UM: testi açılan kişi giriş jetonu üretir', true, () => set(ref(umA, 'um/testGiris/abcdefghijklmnopqrstuvwx1'), { app: 'a1', t: serverTimestamp() }));
+  await bek('UM: giriş jetonu herkesçe (anahtarıyla) okunur', true, () => get(ref(anon, 'um/testGiris/abcdefghijklmnopqrstuvwx1')));
+  await bek('UM: jeton listesi okunamaz', false, () => get(ref(anon, 'um/testGiris')));
+  await bek('UM: jeton üzerine yazılamaz', false, () => set(ref(umA, 'um/testGiris/abcdefghijklmnopqrstuvwx1'), { app: 'a1', t: serverTimestamp() }));
+  await bek('UM: testi açılmayan uygulama için jeton üretilemez', false, () => set(ref(umA, 'um/testGiris/abcdefghijklmnopqrstuvwx2'), { app: 'a2', t: serverTimestamp() }));
+  await bek('UM: kapalı test için jeton üretilemez', false, async () => { await set(ref(admin, 'um/testAcik/a1'), false); return set(ref(umA, 'um/testGiris/abcdefghijklmnopqrstuvwx3'), { app: 'a1', t: serverTimestamp() }); });
+  await bek('UM: davetsiz jeton üretemez', false, () => set(ref(umX, 'um/testGiris/abcdefghijklmnopqrstuvwx4'), { app: 'a1', t: serverTimestamp() }));
   await bek('UM: sahip yönetici uygulamalarını yazar', true, () => set(ref(admin, 'um/ozel'), [{ id: 'yon', name: 'Yönetici' }]));
   await bek('UM: davetli yönetici uygulamalarını okuyamaz', false, () => get(ref(umA, 'um/ozel')));
   // (2026-11-28) yönetici uygulamaları yalnızca sahibin belirlediği mağaza (davet) kodunda görünür
