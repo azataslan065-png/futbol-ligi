@@ -45,7 +45,7 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   // (2026-12-05) Sahiplik ve para kuralları köke de uygulandı: aynı senaryolar hem test/ alt ağacında hem kökte çalışır.
   for (const T of ['test/', '']) {
     ETIKET = T ? '' : '[kök] ';
-    await env.withSecurityRulesDisabled(async (c) => { await set(ref(c.database(), T || '/'), T ? TOHUM : Object.assign({ admins: { ADMIN: true } }, TOHUM)); });
+    await env.withSecurityRulesDisabled(async (c) => { const db = c.database(); for (const [d, v] of Object.entries(TOHUM)) await set(ref(db, T + d), v); });
     // 1) SAHA kullanıcı kaydı
     await bek('Kendi parasına yazabilir', true, () => set(ref(ali, T + 'kullanicilar/v_ali/para'), 90));
     await bek('Başkasının parasına yazamaz', false, () => set(ref(veli, T + 'kullanicilar/v_ali/para'), 999999));
