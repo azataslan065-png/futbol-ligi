@@ -271,6 +271,17 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   await bek('IZ: bilinmeyen ayar reddedilir', false, () => set(ref(acik, IZ + '/ayar/adminPw'), { v: 'x', u: 5 }));
   await bek('IZ: zamansız ayar reddedilir', false, () => set(ref(acik, IZ + '/ayar/theme'), { v: 'dark' }));
   await bek('IZ: test ayarı da yazılır', true, () => set(ref(acik, 'izleme_test/0123456789abcdef0123456789abcdef/ayar/cfg'), { v: '{}', u: 5 }));
+  // EV ENVANTERİ eşitlemesi (ev kodundan türetilen gizli adres)
+  const EV = 'envanter/0123456789abcdef0123456789abcdef';
+  await bek('EV: eşya kaydı yazılır', true, () => set(ref(acik, EV + '/kayit/e_abc123'), { u: 1, v: '{"ad":"Matkap"}' }));
+  await bek('EV: silme kaydı yazılır', true, () => set(ref(acik, EV + '/kayit/o_abc123'), { u: 2, sil: true }));
+  await bek('EV: ayar yazılır', true, () => set(ref(acik, EV + '/kayit/ayar'), { u: 3, v: '{}' }));
+  await bek('EV: kendi adresi okunur', true, () => get(ref(acik, EV + '/kayit')));
+  await bek('EV: bütün envanterler okunamaz', false, () => get(ref(acik, 'envanter')));
+  await bek('EV: zamansız kayıt reddedilir', false, () => set(ref(acik, EV + '/kayit/e_abc124'), { v: '{}' }));
+  await bek('EV: bilinmeyen anahtar reddedilir', false, () => set(ref(acik, EV + '/kayit/x_abc'), { u: 1, v: '{}' }));
+  await bek('EV: geçersiz adres reddedilir', false, () => set(ref(acik, 'envanter/kisa/kayit/e_abc123'), { u: 1, v: '{}' }));
+  await bek('EV: test adresine yazılır', true, () => set(ref(acik, 'envanter_test/0123456789abcdef0123456789abcdef/kayit/e_abc123'), { u: 1, v: '{}' }));
   // PARA KANITI (2026-11-30-G): para yalnızca geçerli kanıtla artar
   await env.withSecurityRulesDisabled(async (c) => { const db = c.database();
     await set(ref(db, 'test/kimlik/UC'), { p: 'v_can' }); await set(ref(db, 'test/userProfiles/v_can'), { name: 'Can', authUid: 'UC', authEposta: 'can@saha-lig.app' });
