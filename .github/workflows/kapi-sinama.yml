@@ -1,0 +1,39 @@
+# Elle: Uygulama Merkezi test erişim kapısını (test-kapisi.js) gerçek Firebase'de (umtest) sınar; ekran görüntüleri "kapi-sinama" dalına.
+name: Kapi sinama
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: .github }
+      - env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"; node .github/scripts/anahtar-onar.js "$RUNNER_TEMP/sa.json" >/dev/null 2>&1 || true
+          mkdir -p /tmp/s && cd /tmp/s && npm init -y >/dev/null && npm i --silent firebase-admin@12 playwright@1.49.1 >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1
+          cat > t.js <<'JS'
+          const admin=require('firebase-admin'),fs=require('fs');const {chromium}=require('playwright');
+          admin.initializeApp({credential:admin.credential.cert(JSON.parse(fs.readFileSync(process.env.SA_DOSYA,'utf8'))),databaseURL:'https://superlig-208e3-default-rtdb.europe-west1.firebasedatabase.app'});
+          const db=admin.database(),U='https://azataslan065-png.github.io/uygulama-merkezi/test/kapi-ornek.html',A='ornek-kapi';
+          const tok=()=>Array.from({length:32},()=>'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'[Math.random()*57|0]).join('');
+          (async()=>{const b=await chromium.launch();const durum=async(p)=>p.evaluate(()=>{const g=document.getElementById('gizli');const h=document.querySelector('h1');return (g&&getComputedStyle(document.body).visibility!=='hidden'?'ACIK':'KILIT:'+(h?h.textContent:''))+' | adres:'+location.hash});
+            let n=0;const foto=async(p,ad)=>{n++;await p.screenshot({path:`/tmp/out/${n}-${ad}.png`})};fs.mkdirSync('/tmp/out',{recursive:true});
+            await db.ref('umtest/testAcik/'+A).set(true);
+            const c1=await b.newContext({viewport:{width:412,height:860},deviceScaleFactor:2});const p1=await c1.newPage();
+            await p1.goto(U+'?t='+Date.now());await p1.waitForTimeout(3000);console.log('1 JETONSUZ:',await durum(p1));await foto(p1,'jetonsuz');
+            const t1=tok();await db.ref('umtest/testGiris/'+t1).set({app:A,t:admin.database.ServerValue.TIMESTAMP});
+            await p1.goto(U+'?t='+Date.now()+'#umgiris='+t1);await p1.waitForTimeout(3000);console.log('2 JETONLU:',await durum(p1));await foto(p1,'jetonlu');
+            await p1.goto(U+'?t='+Date.now());await p1.waitForTimeout(3000);console.log('3 AYNI TARAYICI TEKRAR:',await durum(p1));
+            const c2=await b.newContext({viewport:{width:412,height:860}});const p2=await c2.newPage();await p2.goto(U+'#umgiris=YANLISJETONYANLISJETONYANLIS1');await p2.waitForTimeout(3000);console.log('4 BASKA TARAYICI SAHTE JETON:',await durum(p2));
+            const t2=tok();await db.ref('umtest/testGiris/'+t2).set({app:'baska-uygulama',t:admin.database.ServerValue.TIMESTAMP});
+            const p3=await (await b.newContext()).newPage();await p3.goto(U+'#umgiris='+t2);await p3.waitForTimeout(3000);console.log('5 BASKA UYGULAMANIN JETONU:',await durum(p3));
+            await db.ref('umtest/testAcik/'+A).remove();
+            await p1.evaluate(()=>{Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'))});await p1.waitForTimeout(3000);console.log('6 ACIKKEN TEST KAPANDI:',await durum(p1));await foto(p1,'test-kapandi');
+            await p1.goto(U+'?t='+Date.now());await p1.waitForTimeout(3000);console.log('7 KAPALI TESTE TEKRAR GIRIS:',await durum(p1));
+            await db.ref('umtest/testGiris/'+t1).remove();await db.ref('umtest/testGiris/'+t2).remove();await b.close();process.exit(0)})().catch(e=>{console.log('HATA',e.message);process.exit(1)});
+          JS
+          SA_DOSYA="$RUNNER_TEMP/sa.json" node t.js; rm -f "$RUNNER_TEMP/sa.json"
+          cd /tmp/out && git init -q && git config user.name github-actions && git config user.email actions@github.com && git checkout -q -b kapi-sinama && git add . && git commit -qm sinama && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" kapi-sinama
