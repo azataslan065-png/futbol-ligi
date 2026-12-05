@@ -176,6 +176,12 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   await bek('UM: testi açılan kişi giriş jetonu üretir', true, () => set(ref(umA, 'um/testGiris/abcdefghijklmnopqrstuvwx1'), { app: 'a1', t: serverTimestamp() }));
   await bek('UM: giriş jetonu herkesçe (anahtarıyla) okunur', true, () => get(ref(anon, 'um/testGiris/abcdefghijklmnopqrstuvwx1')));
   await bek('UM: jeton listesi okunamaz', false, () => get(ref(anon, 'um/testGiris')));
+  // (2026-12-05) tek girişlik anahtar: test sayfası (oturumsuz) anahtarı bir kez kendi sekmesine bağlar; ikinci bağlama reddedilir
+  const kimse = env.unauthenticatedContext().database();
+  await bek('UM: anahtar oturumsuz bir kez bağlanır', true, () => set(ref(kimse, 'um/testGiris/abcdefghijklmnopqrstuvwx1/oturum'), 'SEKME0123456789AB'));
+  await bek('UM: bağlanmış anahtar ikinci kez bağlanamaz', false, () => set(ref(kimse, 'um/testGiris/abcdefghijklmnopqrstuvwx1/oturum'), 'BASKASEKME0123456'));
+  await bek('UM: olmayan anahtara oturum yazılamaz', false, () => set(ref(kimse, 'um/testGiris/yokyokyokyokyokyokyokyok9/oturum'), 'SEKME0123456789AB'));
+  await bek('UM: anahtarın uygulaması değiştirilemez', false, () => set(ref(kimse, 'um/testGiris/abcdefghijklmnopqrstuvwx1/app'), 'a2'));
   await bek('UM: jeton üzerine yazılamaz', false, () => set(ref(umA, 'um/testGiris/abcdefghijklmnopqrstuvwx1'), { app: 'a1', t: serverTimestamp() }));
   await bek('UM: testi açılmayan uygulama için jeton üretilemez', false, () => set(ref(umA, 'um/testGiris/abcdefghijklmnopqrstuvwx2'), { app: 'a2', t: serverTimestamp() }));
   await bek('UM: kapalı test için jeton üretilemez', false, async () => { await set(ref(admin, 'um/testAcik/a1'), false); return set(ref(umA, 'um/testGiris/abcdefghijklmnopqrstuvwx3'), { app: 'a1', t: serverTimestamp() }); });
