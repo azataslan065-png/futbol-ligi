@@ -3,6 +3,8 @@
 const { GoogleAuth } = require('google-auth-library'); const fs = require('fs');
 const DB = 'https://superlig-208e3-default-rtdb.europe-west1.firebasedatabase.app/';
 (async () => {
+  { const dns = require('dns').promises; for (const h of ['oasyhelzshbehnpyrssw.supabase.co','supabase.co']) { try { console.log('DNS', h, JSON.stringify(await dns.lookup(h, { all: true }))); } catch (e) { console.log('DNS', h, 'HATA', e.code); } }
+    try { const r = await fetch('https://oasyhelzshbehnpyrssw.supabase.co/rest/v1/'); console.log('SUPABASE KÖK', r.status, (await r.text()).slice(0, 200)); } catch (e) { console.log('SUPABASE KÖK HATA', e.message, e.cause && (e.cause.code || e.cause.message)); } }
   let t = fs.readFileSync(process.env.RUNNER_TEMP + '/sa.json', 'utf8'), SAJ;
   try{ SAJ = JSON.parse(t); }catch(e){ SAJ = JSON.parse(t.replace(/\r?\n/g, '\\n')); }
   const auth = new GoogleAuth({ credentials: SAJ, scopes: ['https://www.googleapis.com/auth/firebase.database', 'https://www.googleapis.com/auth/userinfo.email'] });
