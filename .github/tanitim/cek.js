@@ -27,5 +27,14 @@ const {chromium}=require('playwright');
   // takım detayı
   try{await p.evaluate(()=>{const el=[...document.querySelectorAll('.ni')].find(e=>(e.getAttribute('onclick')||'').includes("'standings'"));switchTab('standings',el)});await p.waitForTimeout(2500);
     const tid=await p.evaluate(()=>{const e=document.querySelector('[onclick^="showTeamDetail"]');return e?e.getAttribute('onclick'):null});if(tid){await p.evaluate(s=>eval(s),tid);await p.waitForTimeout(3500);await cek('takim');}}catch(e){console.log('takim',e.message)}
+  // ek ekranlar: üst çubuk düğmeleri ve geçmiş sezonlar (yalnızca görüntüleme)
+  const kapat=async()=>{await p.keyboard.press('Escape').catch(()=>{});await p.evaluate(()=>{try{document.querySelectorAll('.sheet-wrap.open,.sheet-wrap.show').forEach(w=>w.classList.remove('open','show'));if(typeof closeSheet==='function')closeSheet({target:document.getElementById('sheetWrap')})}catch(e){}});await p.waitForTimeout(800);};
+  await kapat();
+  console.log('UST', await p.evaluate(()=>[...document.querySelectorAll('.topbar [onclick], header [onclick], .tb-btn')].filter(e=>e.offsetParent).map(e=>(e.getAttribute('onclick')||'').slice(0,50)+'='+(e.title||e.textContent.trim().slice(0,8))).join(' | ')));
+  const ekstra=(process.env.EKSTRA||'openPastSeasons()').split(';;').filter(Boolean);
+  for(const [i,kod] of ekstra.entries()){try{await p.evaluate(k=>eval(k),kod);await p.waitForTimeout(3500);await cek('ek'+i);
+    const ic=await p.evaluate(()=>{const e=document.querySelector('#sheetContent [onclick^="viewPastSeasonStandings"]');return e?e.getAttribute('onclick'):null});
+    if(ic&&kod.includes('PastSeasons')){await p.evaluate(k=>eval(k),ic);await p.waitForTimeout(3500);await cek('ek'+i+'-sezon');await p.mouse.wheel(0,500);await p.waitForTimeout(1200);await cek('ek'+i+'-sezon2');}
+    await kapat();}catch(e){console.log('EK',kod,e.message)}}
   console.log('HATA',JSON.stringify(er.slice(0,8)));await b.close();
 })();
