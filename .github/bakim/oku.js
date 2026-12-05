@@ -8,7 +8,12 @@ const DB = 'https://superlig-208e3-default-rtdb.europe-west1.firebasedatabase.ap
   const tok = (await (await auth.getClient()).getAccessToken()).token;
   const al = async (y, q) => { const r = await fetch(DB + y + '.json' + (q || ''), { headers: { Authorization: 'Bearer ' + tok } }); return r.ok ? r.json() : { HATA: r.status }; };
   const saat = ts => new Date(ts + 3 * 3600e3).toISOString().slice(5, 19).replace('T', ' ');
-  for(const kok of ['test/', 'test/sahaVeri/', '']){
+  { const K = await al('test/kullanicilar') || {}, I = await al('test/bakimSahaIzinli') || {}, KM = await al('test/kimlik') || {};
+    const p2a = {}; Object.keys(KM).forEach(a => { const p = KM[a] && KM[a].p; if(p) (p2a[p] = p2a[p] || []).push(a); });
+    console.log('== test/kullanicilar (' + Object.keys(K).length + ') ==');
+    Object.keys(K).forEach(u => { const k = K[u] || {}; console.log((u.startsWith('v_') ? 'PROFIL ' : 'ESKI   ') + u.slice(0, 6) + '… ad=' + (k.ad || '') + ' durum=' + (k.durum || '') + ' izin=' + (I[u] === true) + (p2a[u] ? ' authSayisi=' + p2a[u].length : '') + (KM[u] ? ' (kimlik→' + String(KM[u].p || '').slice(0, 14) + ')' : '')); });
+  }
+  for(const kok of ['test/']){
     console.log('\n===== ' + (kok || 'KÖK') + ' =====');
     for(const y of ['globalConfig/maintenanceSaha', 'globalConfig/maintenance']) console.log(y, JSON.stringify(await al(kok + y)));
     const I = await al(kok + 'bakimSahaIzinli') || {}; console.log('bakimSahaIzinli:', JSON.stringify(I));
