@@ -9,6 +9,13 @@ const db = admin.database();
   const kat = (await db.ref('um/catalog').once('value')).val() || {};
   const apps = Array.isArray(kat.apps) ? kat.apps : Object.values(kat.apps || {});
   const K = process.env.KIMLIK || '';
+  if (process.env.ISLEM === 'testacik') {   // yayındaki test sürümlerinden (beta + yönetici uygulamaları) herkese açık testAcik listesi
+    const beta = (await db.ref('um/beta').once('value')).val() || {}, ozel = (await db.ref('um/ozel').once('value')).val() || [];
+    const acik = {}; Object.keys(beta).forEach((k) => { if (beta[k] && beta[k].webUrl) acik[k] = true; });
+    (Array.isArray(ozel) ? ozel : Object.values(ozel)).forEach((a) => { if (a && a.beta && a.beta.webUrl) acik[a.id] = true; });
+    await db.ref('um/testAcik').set(Object.keys(acik).length ? acik : null);
+    console.log('TESTACIK', Object.keys(acik).join(', ')); process.exit(0);
+  }
   if (process.env.ISLEM === 'ekle') {
     const y = JSON.parse(fs.readFileSync(process.env.EKLE, 'utf8')).katalog;
     const i = apps.findIndex((a) => a && a.id === y.id);
