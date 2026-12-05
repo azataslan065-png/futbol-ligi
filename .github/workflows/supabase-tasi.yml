@@ -1,0 +1,44 @@
+# Supabase yedeğindeki dosyaları kalıcı depoya taşır ve veritabanındaki adresleri değiştirir (bkz. .github/scripts/supabase-tasi.js).
+# kapsam: test (önce) | kok (kullanıcı onayıyla). deneme: 1 = yalnızca rapor.
+name: Supabase tasima
+on:
+  workflow_dispatch:
+    inputs:
+      kapsam: { description: "test | kok", default: "test" }
+      deneme: { description: "1 = yalnizca rapor, 0 = tasi", default: "1" }
+permissions:
+  contents: write
+concurrency:
+  group: supabase-tasi
+  cancel-in-progress: false
+jobs:
+  tasi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: .github }
+      - name: Yedegi indir
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" -q '[.[] | select(.draft) | .assets[] | select(.name | endswith(".storage.zip"))][0].id')
+          echo "Yedek dosyası: $id"; test -n "$id"
+          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$id" > /tmp/yedek.zip
+          ls -la /tmp/yedek.zip; mkdir -p /tmp/yedek && cd /tmp/yedek && unzip -q /tmp/yedek.zip && rm /tmp/yedek.zip
+          find /tmp/yedek -maxdepth 3 -type d | head -20; du -sh /tmp/yedek
+          mkdir -p /tmp/harita; git -C "$GITHUB_WORKSPACE" fetch -q origin medya-harita 2>/dev/null && git -C "$GITHUB_WORKSPACE" show origin/medya-harita:harita.json > /tmp/harita/harita.json || echo "{}" > /tmp/harita/harita.json
+      - name: Tasi
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"; node .github/scripts/anahtar-onar.js "$RUNNER_TEMP/sa.json" >/dev/null 2>&1 || true
+          cd "$RUNNER_TEMP" && npm i --silent firebase-admin@12 >/dev/null 2>&1
+          API_KEY=$(grep -o 'apiKey: *"[^"]*"' "$GITHUB_WORKSPACE/index.html" | head -1 | sed 's/.*"\(.*\)"/\1/')
+          SA_DOSYA="$RUNNER_TEMP/sa.json" KAPSAM="${{ github.event.inputs.kapsam }}" DENEME="${{ github.event.inputs.deneme }}" API_KEY="$API_KEY" ACIK_DIZIN=/tmp/yedek HARITA=/tmp/harita/harita.json \
+            NODE_PATH="$RUNNER_TEMP/node_modules" node "$GITHUB_WORKSPACE/.github/scripts/supabase-tasi.js"
+          rm -f "$RUNNER_TEMP/sa.json"
+      - name: Eslemeyi sakla
+        if: ${{ always() && github.event.inputs.deneme == '0' }}
+        run: |
+          cd /tmp/harita && git init -q && git config user.name github-actions && git config user.email actions@github.com && git checkout -q -b medya-harita && git add harita.json && git commit -qm "Supabase → kalıcı depo eşlemesi" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" medya-harita

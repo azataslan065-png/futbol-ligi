@@ -123,6 +123,38 @@ async function yayindaMi(url, sn = 240){
    İstek: um/sabitle/<kod>/<uygulama> = { kaynak, t, durum: 'bekliyor' }   (<kod> = 'y' yönetici uygulamaları, değilse geliştirici kodu)
    Kaynak APK indirilir, "um-gelistirici" sürümüne s-<kod>-<uygulama>-<zaman>.apk adıyla kopyalanır; sonuç aynı kayda yazılır.
    Geliştirici uygulamasında kayıt (um/gapps) da hemen güncellenir; yönetici uygulamasında panel sonucu alıp kataloğa yazar. */
+/* ═══ ZAMANLAYICI (2026-12-05, kullanıcı: "ilgili tarih aralığında otomatik test başlayacak ve bitecek ... yayın tarihi girilecek ve ilgili
+   zaman aralığında uygulama merkezine yüklenecek"; "zamanlayıcı ... olabildiğince kısa tut, anlık gibi olsun") ═══
+   Mağaza zaman sınırını açık sayfada o saniye kendisi uygular; bu görev de veritabanına kalıcı işler (mağaza kapalıyken, uygulamaların
+   zorunlu güncelleme denetimi ve yeni açılan sayfalar için). Döngü bir sonraki zaman sınırına kadar uyur (en fazla BEKLE), yani gecikme
+   saniyeler mertebesindedir.
+   · catalog/apps/<i>, ozel/<i>, gapps/<kod>/<uyg>: "bekleyen" zamanı geldiyse alanları yayına geçer; "yayin" zamanı geldiyse silinir.
+   · testAcik/<uyg> = { bas, bit }: bit geçtiyse kayıt silinir (açık test sayfaları canlı dinler, o an "Test sona erdi" der). */
+const REL = ['version', 'apkUrl', 'apkMs', 'kaynak', 'size', 'updated', 'whatsNew', 'changelog', 'webUrl', 'minAndroid'];
+let sonrakiZaman = Infinity;
+function zamanUygula(a, now){
+  if(!a || typeof a !== 'object') return null;
+  const d = {};
+  if(a.bekleyen && a.bekleyen.t){ if(a.bekleyen.t <= now){ REL.forEach((k) => { if(a.bekleyen[k] !== undefined) d[k] = a.bekleyen[k]; }); d.bekleyen = null; } else sonrakiZaman = Math.min(sonrakiZaman, a.bekleyen.t); }
+  if(a.yayin){ if(a.yayin <= now){ d.yayin = null; d.yakinda = null; } else sonrakiZaman = Math.min(sonrakiZaman, a.yayin); }
+  if(a.beta){ [a.beta.bas, a.beta.bit].forEach((t) => { if(t > now) sonrakiZaman = Math.min(sonrakiZaman, t); }); }
+  return Object.keys(d).length ? d : null;
+}
+async function zamanIsle(db){
+  const now = Date.now(); let n = 0;
+  const [cat, ozel, gapps, acik] = await Promise.all(['catalog/apps', 'ozel', 'gapps', 'testAcik'].map((y) => db.ref(`${K}/${y}`).once('value').then((s) => s.val())));
+  const dizi = async (yol, v) => { for(const [i, a] of Object.entries(v || {})){ const d = zamanUygula(a, now); if(d){ await db.ref(`${K}/${yol}/${i}`).update(d); n++; console.log('Zaman geldi', K, yol, i, a.name || a.id, Object.keys(d).join(',')); } } };
+  await dizi('catalog/apps', cat); await dizi('ozel', ozel);
+  for(const [kod, l] of Object.entries(gapps || {})) await dizi('gapps/' + kod, l);
+  for(const [app, v] of Object.entries(acik || {})){
+    if(v && typeof v === 'object'){
+      if(v.bit && v.bit <= now){ await db.ref(`${K}/testAcik/${app}`).remove(); n++; console.log('Test bitti', K, app); }
+      else [v.bas, v.bit].forEach((t) => { if(t > now) sonrakiZaman = Math.min(sonrakiZaman, t); });
+    }
+  }
+  return n;
+}
+
 async function sabitleIsle(db){
   const tum = (await db.ref(K + '/sabitle').once('value')).val() || {};
   let n = 0;
@@ -146,7 +178,9 @@ async function sabitleIsle(db){
       await ref.update(sonuc);
       if(kod !== 'y') await db.ref(`${K}/gapps/${kod}/${app}`).transaction((g) => {
         if(!g) return g;
-        g.apkUrl = sonuc.url; g.apkMs = ms; g.size = sonuc.size; g.paket = b.paket; if(b.surum) g.version = b.surum;
+        // (zamanlı yayın) güncelleme zamanlanmışsa yeni kopya "bekleyen"e yazılır; kullanıcılar zamanı gelene kadar eski sürümü alır
+        const h = g.bekleyen && g.bekleyen.t > Date.now() ? g.bekleyen : g;
+        h.apkUrl = sonuc.url; h.apkMs = ms; h.size = sonuc.size; g.paket = b.paket; if(b.surum) h.version = b.surum;
         if(!g.minAndroid && sonuc.minAndroid) g.minAndroid = sonuc.minAndroid; delete g.hata; return g;
       });
       // eski sabit kopyalar: son 5 tanesi kalır (eski sürümü indirme için)
@@ -187,6 +221,8 @@ const yerTutucuVar = (x) => [x.icon, x.video, x.apkUrl, ...(x.screenshots || [])
     for(const kk of KOKLER){
     kokSec(kk);
     if(SINAMA && kk !== 'um') continue;
+    if(kk === KOKLER[0]) sonrakiZaman = Infinity;
+    try{ if(await zamanIsle(db)) islendi = true; }catch(e){ console.log('Zamanlayıcı HATA', K, e.message); }
     const sabitlenen = await sabitleIsle(db);
     if(sabitlenen) islendi = true;
     const tum = (await db.ref(K + '/yukleme').once('value')).val() || {};
@@ -264,7 +300,7 @@ const yerTutucuVar = (x) => [x.icon, x.video, x.apkUrl, ...(x.screenshots || [])
     if(sil.length) await isle([], sil, `Uygulama Merkezi: eski geliştirici dosyaları kaldırıldı (${sil.length})`);
     }   // kökler
     kokSec('um');
-    if(!islendi){ if(SINAMA && tur > 1) break; if(tur === 1) console.log('Bekleyen dosya yok'); await bekle(SINAMA ? 1000 : +(process.env.BEKLE || 15000)); }
+    if(!islendi){ if(SINAMA && tur > 1) break; if(tur === 1) console.log('Bekleyen dosya yok'); await bekle(SINAMA ? 1000 : Math.max(200, Math.min(+(process.env.BEKLE || 15000), sonrakiZaman - Date.now() + 150))); }
   }
   if(SINAMA){
     // aynı anda çalışan zamanlanmış görev dosyaları almış olabilir: yer tutucular kalkana kadar (en çok 5 dk) bekle
