@@ -1,9 +1,11 @@
-# SAHA, Puan Tablosu ve Admin APK'ları. Kabuk değişince (android/) ya da elle derlenir; APK'lar "apk" sürümüne yüklenir.
+# Puan Tablosu ve Admin KÖK APK'ları. Kabuk değişince (android/) ya da elle derlenir; APK'lar "apk" sürümüne yüklenir.
+# (2026-12-05, kullanıcı: "Tüm depolarda sadece kök APK olacak") Test APK'ları (Puan Tablosu Test, Admin Test) artık derlenmez/yayınlanmaz;
+# test sürümüne yalnızca bağlantıyla (Uygulama Merkezi'ndeki test sürümü = test sitesi) erişilir. SAHA kendi deposunda.
 name: APK
 on:
   push:
     branches: [main]
-    paths: [android/**, .github/workflows/apk.yml, .github/apk/**, test/index.html, test/admin.html]   # (2026-11-07) sayfalar APK'ya gömülü: her sayfa yüklemesi yeni APK
+    paths: [android/**, .github/workflows/apk.yml, .github/apk/**]   # kök APK'lar sayfayı siteden açar: test sayfası yüklemesi derleme gerektirmez
   workflow_dispatch:
 permissions:
   contents: write
@@ -29,32 +31,27 @@ jobs:
           rm -f "$RUNNER_TEMP/sa.json"
       - name: Derle
         working-directory: android
-        run: gradle assembleRelease --no-daemon -q 2>&1 | tail -40
+        run: gradle assembleKokpuanRelease assembleKokadminRelease --no-daemon -q 2>&1 | tail -40
       - name: Yayinla
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir out
-          cp android/app/build/outputs/apk/puan/release/*.apk out/Puan-Tablosu.apk
-          cp android/app/build/outputs/apk/admin/release/*.apk out/SAHA-Admin.apk
           cp android/app/build/outputs/apk/kokpuan/release/*.apk out/Puan-Tablosu-Kok.apk
           cp android/app/build/outputs/apk/kokadmin/release/*.apk out/Admin-Kok.apk
           # Güncelleme bilgisi (bkz. android Guncelle.java): uygulama başına derleme no, sürüm adı, APK adresi ve notlar.
           U="https://github.com/${{ github.repository }}/releases/download/apk"; K=$(cat android/kok-surum.txt | tr -d '[:space:]'); N=$GITHUB_RUN_NUMBER
           NOT=$(node -e 'process.stdout.write(JSON.stringify(require("fs").readFileSync("android/kok-notlar.txt","utf8").trim()))')
           T=$(date +%s000); b(){ stat -c%s "out/$1"; }
-          d(){ grep -o "window.APP_BUILD='[^']*'" "test/$1.html" | head -1 | cut -d"'" -f2; }; DP=$(d index); DA=$(d admin)
           cat > out/surum.json <<EOF2
-          {"puan":{"kod":$N,"ad":"$DP","url":"$U/Puan-Tablosu.apk","boyut":$(b Puan-Tablosu.apk),"tarih":$T,"not":"Test sürümü","zorunlu":true},
-           "admin":{"kod":$N,"ad":"$DA","url":"$U/SAHA-Admin.apk","boyut":$(b SAHA-Admin.apk),"tarih":$T,"not":"Test sürümü","zorunlu":true},
-           "kokpuan":{"kod":$N,"ad":"$K","url":"$U/Puan-Tablosu-Kok.apk","boyut":$(b Puan-Tablosu-Kok.apk),"tarih":$T,"not":$NOT,"zorunlu":true},
+          {"kokpuan":{"kod":$N,"ad":"$K","url":"$U/Puan-Tablosu-Kok.apk","boyut":$(b Puan-Tablosu-Kok.apk),"tarih":$T,"not":$NOT,"zorunlu":true},
            "kokadmin":{"kod":$N,"ad":"$K","url":"$U/Admin-Kok.apk","boyut":$(b Admin-Kok.apk),"tarih":$T,"not":$NOT,"zorunlu":true}}
           EOF2
           node -e 'JSON.parse(require("fs").readFileSync("out/surum.json","utf8"))' && cat out/surum.json
           ls -la out
           gh release delete apk -y --cleanup-tag 2>/dev/null || true
           sleep 5
-          gh release create apk out/*.apk out/surum.json --title "APK (derleme $GITHUB_RUN_NUMBER)" --notes "Test: Puan Tablosu Test, SAHA Admin Test. Kök (canlı): Puan Tablosu, Admin Paneli. Telefona indirip kur; yeni sürüm eskisinin üstüne kurulur." --latest
+          gh release create apk out/*.apk out/surum.json --title "APK (derleme $GITHUB_RUN_NUMBER)" --notes "Puan Tablosu ve Admin Paneli (kök). Kurulum ve güncelleme Uygulama Merkezi üzerinden." --latest
           rm -f "$KS_YOL"
       # (2026-11-28) KÖK SEBEP ("Kaynak APK indirilemedi (404)"): sürüm silinip hemen aynı etiketle yeniden oluşturulunca, etiket silme işi
       # bitmeden oluşturma yapıldığında GitHub sürümü "taslak" (draft) bırakıyordu; taslaktaki APK herkese 404 veriyordu.
