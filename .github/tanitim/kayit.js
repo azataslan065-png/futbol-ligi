@@ -14,9 +14,9 @@ const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
   await bekle(3000);
   const mod = await p.$('#modeScreen'); if (mod && await mod.isVisible()) { const k = await p.$('#modeScreen [onclick]'); if (k) { await k.click(); await bekle(4000); } }
   await p.evaluate(() => { try { if (typeof turKapat === 'function') turKapat(); } catch (e) { } });
-  const sekme = async (id) => { const el = p.locator(`.ni[onclick*="'${id}'"]`).first(); await el.click(); await bekle(1400); await p.evaluate(() => { try { if (typeof turKapat === 'function') turKapat(); } catch (e) { } }); };
+  const sekme = async (id) => { const el = p.locator(`.ni[onclick*="'${id}'"]`).first(); try { await el.click({ timeout: 4000 }); } catch (e) { await p.evaluate((id) => { const x = [...document.querySelectorAll('.ni')].find((e) => (e.getAttribute('onclick') || '').includes("'" + id + "'")); if (x) switchTab(id, x); }, id); } await bekle(1400); await p.evaluate(() => { try { if (typeof turKapat === 'function') turKapat(); } catch (e) { } }); };
   const kaydir = async (adim, px = 90, ara = 70, x = 640, y = 420) => { await p.mouse.move(x, y); for (let i = 0; i < adim; i++) { await p.mouse.wheel(0, px); await bekle(ara); } };
-  const ust = async (kod) => { const el = p.locator(`[onclick^="${kod}"]`).first(); if (await el.count() && await el.isVisible()) await el.click(); else await p.evaluate((k) => eval(k + '()'), kod); await bekle(1600); };
+  const ust = async (kod) => { const el = p.locator(`[onclick^="${kod}"]`).first(); if (await el.count() && await el.isVisible()) await el.click({ timeout: 4000 }).catch(() => p.evaluate((k) => eval(k + '()'), kod)); else await p.evaluate((k) => eval(k + '()'), kod); await bekle(1600); };
   const kapat = async () => { await p.evaluate(() => { try { window.closeSheet(); } catch (e) { } }); await bekle(900); };
   const foto = async (ad) => p.screenshot({ path: `out/foto-${ad}.png` });
 
@@ -33,7 +33,7 @@ const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
     await kapat();
   }
   await ust('openSeasonMenu'); await foto('sezonlar'); await kapat();
-  await sekme('compare'); const oy = p.locator('text=Oyuncu').first(); if (await oy.count()) { await oy.click(); await bekle(1800); } await foto('karsilastir-oyuncu'); await kapat();
+  await sekme('compare'); try { await p.locator('button:visible, [onclick]:visible').filter({ hasText: 'Oyuncu' }).first().click({ timeout: 4000 }); await bekle(1800); } catch (e) { console.log('OYUNCU', e.message.slice(0, 80)); } await foto('karsilastir-oyuncu'); await kapat();
   await ust('openNotificationCenter'); await foto('bildirimler'); await kapat();
   await p.evaluate(() => window.scrollTo(0, 0));
 
