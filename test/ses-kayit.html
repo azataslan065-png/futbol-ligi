@@ -105,7 +105,7 @@ button.sil{ color:#ffb4ae; border-color:#5a2724; }
 .secenek.disa2{ margin-top:10px; }
 /* STADYUM SEKMESİ (2026-11-06): taraftar sesi ve stat anonsu */
 header{ flex-wrap:wrap; } header .rol{ margin-left:0; width:100%; } header .rol button{ flex:1; padding:7px 4px; font-size:13px; }
-body.stadMod > :not(header):not(#stad):not(script){ display:none !important; }
+body.stadMod > :not(header):not(#stad):not(script):not(#davetBant):not(#davetKapali){ display:none !important; }
 #stad{ display:none; margin-top:10px; } body.stadMod #stad{ display:block; }
 #stad h2{ font-size:15px; margin:0 0 8px; }
 .skart{ background:var(--kart); border:1px solid var(--cizgi); border-radius:14px; padding:14px; margin-bottom:12px; }
@@ -124,6 +124,16 @@ body.stadMod > :not(header):not(#stad):not(script){ display:none !important; }
 .satir{ display:flex; align-items:center; gap:8px; padding:9px 0; border-top:1px solid var(--cizgi); font-size:15px; }
 .satir:first-child{ border-top:0; } .satir span{ flex:1; min-width:0; overflow-wrap:anywhere; } .satir small{ color:var(--soluk); display:block; font-size:12px; }
 .satir .tamam{ color:var(--yesil); font-weight:800; } .satir button{ flex:none; min-width:44px; }
+/* KAYIT BAĞLANTISI (2026-12-10-A) */
+body.davet header .rol, body.davet .disa, body.davet #rDiyalog, body.davet .filtre button[data-f="teslim"]{ display:none !important; }
+body.davet #sil{ color:#06140b; background:var(--yesil); border-color:var(--yesil); font-weight:800; }
+body.davet #sil:disabled{ background:var(--kart); color:var(--yazi); border-color:var(--cizgi); }
+body.davet-anons #sTaraftar, body.davet-anons #sIsim, body.davet-anons #sDosya, body.davet-anons #sGiris{ display:none !important; }
+.davetBant{ display:none; margin:4px 0 10px; padding:10px 12px; border-radius:12px; background:#173a25; border:1px solid #2c6b45; color:#bff0cf; font-size:13.5px; line-height:1.5; }
+body.davet .davetBant{ display:block; }
+#davetKapali{ display:none; margin-top:30px; text-align:center; } #davetKapali h2{ font-size:20px; } #davetKapali p{ color:var(--soluk); font-size:14px; line-height:1.6; }
+body.davetYok > :not(header):not(#davetKapali):not(script){ display:none !important; } body.davetYok #davetKapali{ display:block; } body.davetYok header .rol{ display:none; }
+.etiket.kilit{ background:#16283a; color:#8cc6f2; border-color:#2b4f73; font-weight:800; }
 </style>
 </head>
 <body>
@@ -132,6 +142,8 @@ body.stadMod > :not(header):not(#stad):not(script){ display:none !important; }
   <div class="rol"><button id="rSpiker" class="on">Spiker</button><button id="rYorumcu">Yorumcu</button><button id="rDiyalog">Diyalog</button><button id="rStadyum">Stadyum</button></div>
 </header>
 
+<div class="davetBant" id="davetBant"></div>
+<div id="davetKapali"><h2 id="davetKapaliB">Bağlantı geçersiz</h2><p id="davetKapaliY">Bu kayıt bağlantısı kapatılmış ya da hatalı. Yeni bir bağlantı için yöneticiye yaz.</p></div>
 <div class="ilerleme">
   <div class="ust"><span><b id="sayac">0</b> / <span id="toplam">0</span> kaydedildi</span><span id="sure">0 dk ses</span></div>
   <div class="bar"><i id="bar"></i></div>
@@ -272,6 +284,18 @@ var CUMLELER = {"surum":6,"spiker":[{"id":"genel_s_001","m":"Gooool! Top ağlard
    · Diyalog: spiker ile yorumcunun karşılıklı satırları sırayla okunur; her satır kendi rolünün deposuna yazılır ve o rolün paketine girer. */
 var HZ = 22050, MOD = localStorage.getItem('sesKayitRol') || 'spiker';
 if(!/^(spiker|yorumcu|diyalog)$/.test(MOD)) MOD = 'spiker';
+/* KAYIT BAĞLANTISI (2026-12-10-A, kullanıcı: "admin spikerin sesini almak için link gönderecek; spiker sadece kayıt yapabilecek, mevcut
+   kayıtları silemeyecek ya da düzenleyemeyecek, sadece kayıt yaparken düzenleyebilir ya da kaydedebilir. Admin link gönderirken spiker,
+   yorumcu ya da anons seçecek; seçilen kategori dışında kayıt yapılamayacak. Sesler başka cihazda kaydedilse bile admin kendi cihazında
+   görebilecek"). Sayfa ?d=<bağlantı> ile açılınca: bağlantı [test/]sesDavet/<d> okunur (yönetici panelinde oluşturulur, kapatılabilir);
+   yalnızca o kategori açılır (rol seçimi, diyalog, stadyumun diğer sekmeleri, paket indirme ve dosyadan ses gizlenir).
+   · Spiker / yorumcu: yeni çekim önce TASLAK olur (yalnızca bu ekranda: dinle, baş/son kes, yeniden çek); "Kaydet" ile WAV olarak depoya
+     yüklenir ve [test/]sahaGorunum/ses/uzak/<rol>/<cümle> yazılır. Kaydedilen cümle KİLİTLENİR: yeniden çekilemez, düzenlenemez, silinemez.
+   · Anons: yalnızca Stat anonsu sekmesi; kaydı olan satırda Sil / Yenile yoktur.
+   Kilit sunucuda da geçerlidir (database.rules.json: yalnızca yeni kayıt, yalnızca bağlantının kategorisi, kapalı bağlantı yazamaz). */
+var DAVET = (function(){ try{ var d = new URLSearchParams(location.search).get('d'); return d && /^[A-Za-z0-9_-]{8,40}$/.test(d) ? d : null; }catch(e){ return null; } })();
+var DAVET_KAT = null, UZAK = {}, TASLAK = null, DV_ORTAM = location.pathname.indexOf('/test/') !== -1 ? 'test/' : '', DV_HAZIR = false;
+if(DAVET){ try{ document.body.classList.add('davet'); }catch(e){} MOD = 'spiker'; }
 var DLG = []; (CUMLELER.diyalog || []).forEach(function(d, n){ d.s.forEach(function(s, j){ DLG.push({ id:s.id, rol:s.rol, m:s.m, t:s.t, v:(s.v || d.v || 0), d:d, dn:n, j:j }); }); });   // (2026-11-02) v: YENİ işareti diyalog satırlarında da
 var L = function(){ return MOD === 'diyalog' ? DLG : CUMLELER[MOD]; };
 var rolu = function(x){ return x.rol || MOD; };
@@ -286,6 +310,7 @@ function dbAc(){ return new Promise(function(coz, red){ var r = indexedDB.open('
 function dbIs(mod, f){ return new Promise(function(coz, red){ var t = db.transaction('kayit', mod), s = t.objectStore('kayit'), r = f(s);
   t.oncomplete = function(){ coz(r && r.result); }; t.onerror = function(){ red(t.error); }; t.onabort = function(){ red(t.error || new Error('Kayıt yazılamadı (depolama dolu olabilir)')); }; }); }
 function bilgileriYukle(){
+  if(DAVET){ kayitlar = {}; L().forEach(function(x){ var u = UZAK[x.id]; if(u && u.url) kayitlar[x.id] = { sure:+u.sure || 0, uyari:[], metin:u.m || x.m, uzak:u }; }); return Promise.resolve(); }
   kayitlar = {}; var ids = {}, sil = []; L().forEach(function(x){ ids[anahtar(x)] = x.id; });
   return new Promise(function(coz){ var t = db.transaction('kayit'), s = t.objectStore('kayit'), r = s.openCursor();
     r.onsuccess = function(){ var c = r.result; if(!c){ silinenleriTemizle(sil); coz(); return; }
@@ -309,7 +334,7 @@ var SILINEN = {};
 // (2026-11-01-G, kullanıcı: "kayıtlar silindiği zaman geri alınamaz ve silinen kayıtlar kayıt tarafında hâlâ görünüyor") silinen cümlenin eski çekimi
 // bu telefondan da SİLİNİR; cümle hiç kaydedilmemiş gibi yalnızca KAYDEDİLMEDİ görünür (ayrı "silindi" etiketi yok).
 function silinenleriTemizle(K){ if(!K.length) return; try{ var t = db.transaction('kayit', 'readwrite'), s = t.objectStore('kayit'); K.forEach(function(k){ s.delete(k); }); }catch(e){} }
-function teslimMi(x){ return !!TESLIM[rolu(x)][x.id] && !SILINEN[x.id]; }
+function teslimMi(x){ if(DAVET) return false; return !!TESLIM[rolu(x)][x.id] && !SILINEN[x.id]; }
 function kyokMu(x){ return !kayitlar[x.id] && !teslimMi(x); }
 function yeniMi(x){ return (x.v || 0) >= (CUMLELER.yeniSurum || 99) && !kayitlar[x.id]; }
 function uyarMi(x){ var k = kayitlar[x.id]; return !!(k && k.uyari.length); }
@@ -351,7 +376,21 @@ function cumleCiz(){
   $('dinle').disabled = $('duzenle').disabled = $('sil').disabled = !k;
   $('geri').disabled = i === 0; $('ileri').disabled = i >= L().length - 1;
   try{ localStorage.setItem('sesKayitSira_' + MOD, String(i)); }catch(e){}
+  if(DAVET) dvCumleDurum(x, k);
   listeIsaretle();
+}
+function dvCumleDurum(x, k){
+  var tk = TASLAK && TASLAK.x.id === x.id, d = $('durum');
+  $('sil').innerHTML = '☁ Kaydet';
+  if(k){ d.className = 'etiket kilit'; d.textContent = 'Kaydedildi · kilitli';
+    $('uyari').className = 'uyarilar iyi'; $('uyari').textContent = 'Bu cümle kaydedildi. Kayıtlı sesler değiştirilemez ve silinemez.';
+    $('dinle').disabled = false; $('duzenle').disabled = true; $('sil').disabled = true; $('kayit').disabled = true; $('kayit').style.opacity = '.4'; return; }
+  $('kayit').disabled = !DV_HAZIR; $('kayit').style.opacity = DV_HAZIR ? '' : '.4';
+  if(tk){ d.className = 'etiket durum uyari'; d.textContent = 'Taslak · henüz kaydedilmedi';
+    $('uyari').className = 'uyarilar' + (TASLAK.uyari.length ? '' : ' iyi');
+    $('uyari').textContent = (TASLAK.uyari.length ? '⚠ ' + TASLAK.uyari.join(' · ') + ' · ' : TASLAK.sure.toFixed(1) + ' sn · ') + 'Dinle, istersen kes ya da yeniden çek; uygunsa "Kaydet"e dokun.';
+    $('dinle').disabled = false; $('duzenle').disabled = false; $('sil').disabled = false; return; }
+  $('dinle').disabled = $('duzenle').disabled = $('sil').disabled = true;
 }
 /* KAYITLI SESLER (2026-11-08, kullanıcı: "kayıt yapılan sesler cümle listesinde 'kayıtlı sesler' adı altında görünmeli"): bu telefonda
    kaydı olan ya da kaydı daha önce gönderilmiş cümleler. */
@@ -370,7 +409,7 @@ function listeCiz(){
 function listeIsaretle(){ $('liste').querySelectorAll('div[data-i]').forEach(function(d){ var n = +d.getAttribute('data-i'), x = L()[n];
   d.classList.toggle('cari', n === i); d.classList.toggle('kyok', kyokMu(x)); d.querySelector('.s').textContent = satirIsaret(x); }); }
 function sonrakiBul(f){ var T = L().length; for(var k = 1; k <= T; k++){ var n = (i + k) % T; if(f(L()[n])) return n; } return -1; }
-function git(n){ if(kaydediliyor) return; durdurDinle(); duzenKapat(); i = Math.max(0, Math.min(L().length - 1, n)); cumleCiz(); window.scrollTo({ top:0, behavior:'smooth' }); }
+function git(n){ if(kaydediliyor) return; if(DAVET && TASLAK && !confirm('Bu cümlenin çekimi kaydedilmedi. Kaydetmeden geçilsin mi? (Çekim silinir)')) return; if(DAVET) TASLAK = null; durdurDinle(); duzenKapat(); i = Math.max(0, Math.min(L().length - 1, n)); cumleCiz(); window.scrollTo({ top:0, behavior:'smooth' }); }
 function hata(m){ var e = $('hata'); e.textContent = m; e.style.display = m ? 'block' : 'none'; }
 
 /* ── Mikrofon ── */
@@ -393,6 +432,7 @@ function ekranAcikTut(){ try{ if(navigator.wakeLock && !kilit) navigator.wakeLoc
 
 function kayitBasDur(){
   hata('');
+  if(DAVET && !kaydediliyor){ if(!DV_HAZIR) return; var _x = L()[i]; if(_x && kayitlar[_x.id]){ hata('Bu cümle kaydedildi; kayıtlı sesler değiştirilemez.'); return; } }
   if(kaydediliyor){ kayitBitir(); return; }
   durdurDinle(); duzenKapat();
   mikrofonAc().then(function(){ if(ac.state !== 'running') return ac.resume(); }).then(function(){
@@ -406,6 +446,10 @@ function kayitBitir(){
   var top = 0; parcalar.forEach(function(p){ top += p.length; });
   var ham = new Float32Array(top), o = 0; parcalar.forEach(function(p){ ham.set(p, o); o += p.length; }); parcalar = [];
   var x = L()[i], sira = i;
+  if(DAVET){ isle(ham, ac.sampleRate, x.m).then(function(r){
+      if(!r.pcm.length){ TASLAK = null; cumleCiz(); $('uyari').className = 'uyarilar'; $('uyari').textContent = '⚠ ' + r.uyari.join(' · '); return; }
+      TASLAK = { x:x, pcm:r.pcm, sure:r.sure, uyari:r.uyari, metin:x.m }; if(i === sira) cumleCiz(); });
+    return; }
   isle(ham, ac.sampleRate, x.m).then(function(r){
     var kayit = { pcm:r.pcm.buffer, sure:r.sure, uyari:r.uyari, ts:Date.now(), metin:x.m, rol:rolu(x) };
     return dbIs('readwrite', function(s){ return s.put(kayit, anahtar(x)); }).then(function(){
@@ -462,7 +506,13 @@ function cal(p){
   (ac.state !== 'running' ? ac.resume() : Promise.resolve()).then(function(){ var s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(); oynatici = s; });
 }
 function kayitAl(x){ return dbIs('readonly', function(s){ return s.get(anahtar(x)); }); }
-function dinle(){ kayitAl(L()[i]).then(function(k){ if(k) cal(new Int16Array(k.pcm)); }).catch(function(e){ hata('Kayıt okunamadı: ' + e.message); }); }
+function dinle(){
+  if(DAVET){ var x = L()[i]; if(TASLAK && TASLAK.x.id === x.id){ cal(TASLAK.pcm); return; }
+    var k = kayitlar[x.id]; if(k && k.uzak && k.uzak.url){ var C = window.AudioContext || window.webkitAudioContext; if(!ac) ac = new C();
+      fetch(k.uzak.url).then(function(r){ return r.arrayBuffer(); }).then(function(a){ return ac.decodeAudioData(a); }).then(function(b){ durdurDinle(); var s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(); oynatici = s; })
+        .catch(function(e){ hata('Kayıt çalınamadı: ' + ((e && e.message) || e)); }); }
+    return; }
+  kayitAl(L()[i]).then(function(k){ if(k) cal(new Int16Array(k.pcm)); }).catch(function(e){ hata('Kayıt okunamadı: ' + e.message); }); }
 
 /* ── Sil ── */
 function sil(){
@@ -476,6 +526,9 @@ function sil(){
 /* ── Düzenle: baş/son kesme ve metin düzeltme ── */
 function duzenAc(){
   var x = L()[i];
+  if(DAVET){ if(!TASLAK || TASLAK.x.id !== x.id) return; var p0 = TASLAK.pcm; DZ = { x:x, k:{ pcm:p0.buffer, uyari:TASLAK.uyari, metin:TASLAK.metin }, p:p0, taslak:true };
+    var ms0 = Math.round(p0.length / HZ * 1000); $('basK').max = $('sonK').max = ms0; $('basK').value = 0; $('sonK').value = ms0; $('metinK').value = TASLAK.metin || x.m;
+    $('duzen').style.display = 'block'; dalgaCiz(); $('duzen').scrollIntoView({ behavior:'smooth', block:'start' }); return; }
   kayitAl(x).then(function(k){ if(!k) return;
     var p = new Int16Array(k.pcm); DZ = { x:x, k:k, p:p };
     var ms = Math.round(p.length / HZ * 1000);
@@ -509,6 +562,8 @@ function duzenKaydet(){
   var p = seciliPcm(), metin = $('metinK').value.replace(/\s+/g, ' ').trim() || DZ.x.m, sure = p.length / HZ;
   var eski = (DZ.k.uyari || []).filter(function(u){ return !/eksik okunmuş|Çok uzun/.test(u); });
   var uyari = eski.concat(uzunlukUyari(sure, metin)), x = DZ.x;
+  if(DZ.taslak && TASLAK){ TASLAK.pcm = p; TASLAK.sure = sure; TASLAK.uyari = uyari; TASLAK.metin = metin; duzenKapat(); cumleCiz();
+    $('uyari').className = 'uyarilar iyi'; $('uyari').textContent = 'Kesildi · ' + sure.toFixed(1) + ' sn · uygunsa "Kaydet"e dokun.'; return; }
   var k = Object.assign({}, DZ.k, { pcm:p.buffer, sure:sure, uyari:uyari, metin:metin, duzenlendi:Date.now() });
   dbIs('readwrite', function(s){ return s.put(k, anahtar(x)); }).then(function(){
     kayitlar[x.id] = { sure:sure, uyari:uyari, metin:metin }; duzenKapat(); ilerlemeCiz(); cumleCiz();
@@ -594,12 +649,12 @@ function rolSec(r){
 $('rSpiker').onclick = function(){ rolSec('spiker'); };
 $('rYorumcu').onclick = function(){ rolSec('yorumcu'); };
 $('rDiyalog').onclick = function(){ rolSec('diyalog'); };
-$('rStadyum').onclick = function(){ if(!kaydediliyor) stadAc(); };
+$('rStadyum').onclick = function(){ if(!kaydediliyor && !DAVET) stadAc(); };
 $('kayit').onclick = kayitBasDur;
 $('geri').onclick = function(){ git(i - 1); };
 $('ileri').onclick = function(){ git(i + 1); };
 $('dinle').onclick = dinle;
-$('sil').onclick = sil;
+$('sil').onclick = function(){ if(DAVET) dvKaydet(); else sil(); };
 $('duzenle').onclick = duzenAc;
 $('basK').oninput = function(){ dalgaCiz(); };
 $('sonK').oninput = function(){ dalgaCiz(); };
@@ -738,6 +793,7 @@ function stVeri(){
     L.sort(function(a, b){ return a.ad.localeCompare(b.ad, 'tr'); }); ST.takimlar = L;
     ST.klip = Object.assign({}, R[4] || {}); Object.keys(R[2] || {}).forEach(function(k){ ST.klip[k] = Object.assign({}, ST.klip[k], R[2][k]); });
     ST.anons = Object.assign({}, R[5] || {}, R[3] || {});
+    if(DAVET) ST.anons = Object.assign({}, (DV_ORTAM ? R[5] : R[3]) || {});   // (2026-12-10-A) bağlantıda yalnızca kendi ortamının kayıtları sayılır
     // İsim kayıtları: gerçek ve test birleştirilir (yazarken ikisine birden yazılır).
     ST.isim = {}; [R[6], R[7]].forEach(function(I){ Object.keys(I || {}).forEach(function(r){ Object.keys(I[r] || {}).forEach(function(k){ Object.keys(I[r][k] || {}).forEach(function(o){
       ((ST.isim[r] = ST.isim[r] || {})[k] = ST.isim[r][k] || {})[o] = I[r][k][o]; }); }); }); });
@@ -795,9 +851,11 @@ function stCiz(){
   }
   var H = stHarita(), is = ST.sekme === 'is', L = stSatirlar(), yap = L.filter(function(x){ return H[x.k]; }).length;
   $('sListeB').textContent = (is ? ({ spiker:'Spiker', yorumcu:'Yorumcu' })[ST.rol] + ' · ' + ({ normal:'Normal', heyecan:'Heyecanlı', bagir:'Bağırarak' })[ST.ton] + ' · ' : 'Okunacaklar · ') + yap + ' / ' + L.length;
-  if(!ST.hedef || !L.some(function(x){ return x.k === ST.hedef.k; })) stHedef(L.filter(function(x){ return !H[x.k]; })[0] || L[0] || null);
+  if(DAVET && ST.hedef && H[ST.hedef.k]) ST.hedef = null;   // (2026-12-10-A) kaydı olan satır hedef olamaz
+  if(!ST.hedef || !L.some(function(x){ return x.k === ST.hedef.k; })) stHedef(L.filter(function(x){ return !H[x.k]; })[0] || (DAVET ? null : L[0]) || null);
   else $('sMetin').textContent = ST.hedef.m + (is ? ' (' + ({ normal:'normal', heyecan:'heyecanlı', bagir:'bağırarak' })[ST.ton] + ')' : '');
   L.forEach(function(x){ var s = document.createElement('div'); s.className = 'satir'; var y = document.createElement('span'); y.textContent = x.m; s.appendChild(y);
+    if(H[x.k] && DAVET){ var t2 = document.createElement('b'); t2.className = 'tamam'; t2.textContent = '✓ kilitli'; s.appendChild(t2); s.appendChild(stBtn('▶', function(){ stUrlDinle(H[x.k].url, !is); }, 'Statta dinle')); K.appendChild(s); return; }
     if(H[x.k]){ var t = document.createElement('b'); t.className = 'tamam'; t.textContent = '✓'; s.appendChild(t); s.appendChild(stBtn('▶', function(){ stUrlDinle(H[x.k].url, !is); }, is ? 'Dinle' : 'Statta dinle')); s.appendChild(stBtn('Sil', function(){ stSil(stYol(x.k), H[x.k]); })); }
     s.appendChild(stBtn(H[x.k] ? 'Yenile' : 'Oku', function(){ stHedef(x); window.scrollTo({ top:0, behavior:'smooth' }); })); K.appendChild(s); });
 }
@@ -849,6 +907,7 @@ function stSil(yol, x){ if(!confirm('Bu kayıt silinsin mi?')) return;
 $('sYukle').onclick = function(){
   if(!ST.blob) return;
   // Yönetici oturumu düşmüşse (anonim ya da çıkış yapılmış) yükleme denenmez, giriş formu açılır (bkz. stadYukle notu).
+  if(DAVET){ dvAnonsYukle(this); return; }
   var _u = stUygulama().auth().currentUser;
   if(!_u || _u.isAnonymous){ $('sIc').style.display = 'none'; $('sGiris').style.display = ''; $('sGirNot').textContent = 'Oturum düştü; yeniden giriş yap. Kaydın kaybolmadı, girişten sonra yükleyebilirsin.'; return; } var tr = ST.sekme === 'tr', sl = $('sTakim').value;
   if(tr && !sl){ stNot('Önce takım seç.', 'h'); return; } if(!tr && !ST.hedef) return;
@@ -862,6 +921,16 @@ $('sYukle').onclick = function(){
     return stYaz(y, dg).then(function(){ ST.blob = null; $('sAd').value = ''; $('sKayit').textContent = 'KAYDET'; stDugme(); if(!tr) ST.hedef = null; return stVeri(); }).then(function(){ stNot('Yüklendi. Bir sonraki maçta çalar.', 'i'); });
   }).catch(function(e){ stNot(stHata(e), 'h'); stDugme(); });
 };
+function dvAnonsYukle(btn){
+  if(DAVET_KAT !== 'anons' || !ST.hedef || ST.sekme !== 'an') return;
+  if(stHarita()[ST.hedef.k]){ stNot('Bu satır kaydedildi; kayıtlı sesler değiştirilemez.', 'h'); return; }
+  var uz = /mp4|m4a|aac/.test(ST.tip) ? 'm4a' : (/ogg/.test(ST.tip) ? 'ogg' : 'webm'), h = ST.hedef;
+  var yol = 'saha-ses/uzak/' + (DV_ORTAM ? 'test/' : 'kok/') + 'anons/' + Date.now() + '_' + Math.random().toString(36).slice(2, 7) + '.' + uz; btn.disabled = true;
+  stGonder(ST.blob, yol, ST.tip.split(';')[0] || 'audio/webm', function(o){ stNot('Yükleniyor… %' + Math.round(o * 100)); }).then(function(url){
+    return ST.d.ref(DV_ORTAM + 'sahaGorunum/anonsSes/' + h.k).set({ m:h.m, url:url, t:Date.now(), d:DAVET });
+  }).then(function(){ ST.blob = null; $('sKayit').textContent = 'KAYDET'; stDugme(); ST.hedef = null; return stVeri(); }).then(function(){ stCiz(); stNot('Kaydedildi ✓', 'i'); })
+    .catch(function(e){ var m = String((e && e.message) || e || ''); stNot(/PERMISSION_DENIED|permission/i.test(m) ? 'Kaydedilemedi: bu satır zaten kaydedilmiş ya da bağlantı kapatılmış.' : stHata(e), 'h'); stDugme(); });
+}
 $('sTaraftar').onclick = function(){ ST.sekme = 'tr'; ST.blob = null; stDugme(); stNot(''); stCiz(); };
 $('sAnons').onclick = function(){ ST.sekme = 'an'; ST.blob = null; ST.hedef = null; stDugme(); stNot(''); stGrupCiz(); stCiz(); };
 $('sIsim').onclick = function(){ ST.sekme = 'is'; ST.blob = null; ST.hedef = null; stDugme(); stNot(''); stGrupCiz(); stCiz(); };
@@ -871,7 +940,49 @@ $('sTonlar').onclick = function(e){ var o = e.target.getAttribute('data-o'); if(
 $('sTakim').onchange = stCiz; $('sGrup').onchange = function(){ ST.grup = this.value; ST.hedef = null; stCiz(); };
 $('sTurler').onclick = function(e){ var t = e.target.getAttribute('data-t'); if(!t) return; ST.tur = t; $('sMuzikNot').style.display = t === 'golMuzik' ? '' : 'none'; Array.prototype.forEach.call(this.children, function(b){ b.classList.toggle('on', b === e.target); }); };
 $('sYeniEkle').onclick = function(){ var a = $('sYeniAd').value.trim(); if(!stadSlug(a)) return; if(ST.ekAd.indexOf(a) < 0) ST.ekAd.push(a); try{ localStorage.setItem('sesKayitEkAd', JSON.stringify(ST.ekAd)); }catch(e){} $('sYeniAd').value = ''; ST.grup = 'ek'; stGrupCiz(); ST.hedef = null; stCiz(); };
-dbAc().then(function(){ var _s = stadYukle(); rolSec(MOD); if(_s && _s.then) _s.then(function(){ if(MOD !== 'diyalog') rolSec(MOD); }); if(Object.keys(kayitlar).length) $('nasil').open = false; })
+function dvKapali(b, y){ document.body.classList.add('davetYok'); $('davetKapaliB').textContent = b; $('davetKapaliY').textContent = y; }
+function dvKaydet(){
+  var T = TASLAK, x = L()[i]; if(!T || T.x.id !== x.id || kayitlar[x.id]) return;
+  if(T.pcm.length < HZ * 0.3){ hata('Çekim çok kısa, yeniden kaydet.'); return; }
+  var rol = DAVET_KAT, yol = 'saha-ses/uzak/' + (DV_ORTAM ? 'test/' : 'kok/') + rol + '/' + x.id + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '.wav';
+  $('sil').disabled = true; $('kayit').disabled = true; $('uyari').className = 'uyarilar'; $('uyari').textContent = 'Kaydediliyor… %0';
+  stGonder(new Blob([wav(T.pcm)], { type:'audio/wav' }), yol, 'audio/wav', function(o){ $('uyari').textContent = 'Kaydediliyor… %' + Math.round(o * 100); }).then(function(url){
+    return stUygulama().database().ref(DV_ORTAM + 'sahaGorunum/ses/uzak/' + rol + '/' + x.id).set({ m:T.metin || x.m, url:url, t:Date.now(), sure:Math.round(T.sure * 100) / 100, d:DAVET,
+      uyari:(T.uyari || []).join(' · ') });
+  }).then(function(){
+    TASLAK = null; UZAK[x.id] = UZAK[x.id] || { url:'x', m:T.metin, sure:T.sure }; bilgileriYukle().then(function(){ ilerlemeCiz(); listeCiz(); cumleCiz();
+      $('uyari').className = 'uyarilar iyi'; $('uyari').textContent = 'Kaydedildi ✓';
+      if($('oto').checked && i < L().length - 1){ var n = sonrakiBul(kyokMu); if(n >= 0) setTimeout(function(){ if(!kaydediliyor && !TASLAK) git(n); }, 700); } });
+  }).catch(function(e){ cumleCiz(); var m = String((e && e.message) || e || '');
+    hata(/PERMISSION_DENIED|permission/i.test(m) ? 'Kaydedilemedi: bu cümle zaten kaydedilmiş ya da bağlantı kapatılmış.' : 'Kaydedilemedi: ' + m + ' — tekrar dene.'); });
+}
+function dvBasla(){
+  if(!window.firebase){ dvKapali('Bağlantı kurulamadı', 'İnternet bağlantını kontrol edip sayfayı yenile.'); return; }
+  var app = stUygulama(), au = app.auth(), d = app.database();
+  new Promise(function(ok){ var bitti = false, un = au.onAuthStateChanged(function(u){ if(bitti) return; bitti = true; try{ un(); }catch(e){} ok(u); });
+    setTimeout(function(){ if(!bitti){ bitti = true; try{ un(); }catch(e){} ok(au.currentUser); } }, 5000); })
+  .then(function(u){ return u ? null : au.signInAnonymously(); })
+  .then(function(){ return d.ref(DV_ORTAM + 'sesDavet/' + DAVET).once('value'); })
+  .then(function(sn){
+    var v = sn.val();
+    if(!v || !/^(spiker|yorumcu|anons)$/.test(v.kat)){ dvKapali('Bağlantı geçersiz', 'Bu kayıt bağlantısı hatalı. Yöneticiden yeni bir bağlantı iste.'); return; }
+    if(v.aktif !== true){ dvKapali('Bağlantı kapatıldı', 'Bu kayıt bağlantısı yönetici tarafından kapatıldı. Yeni bir bağlantı için yöneticiye yaz.'); return; }
+    DAVET_KAT = v.kat; document.body.classList.add('davet-' + v.kat);
+    $('davetBant').textContent = ({ spiker:'Spiker sesleri', yorumcu:'Yorumcu sesleri', anons:'Stat anonsu' })[v.kat] + ' için kayıt bağlantısı. Yalnızca bu bölüme kayıt yapabilirsin; kaydedilen sesler değiştirilemez ve silinemez.';
+    // bağlantı kapatılırsa sayfa da kapanır
+    d.ref(DV_ORTAM + 'sesDavet/' + DAVET + '/aktif').on('value', function(s2){ if(s2.val() !== true) dvKapali('Bağlantı kapatıldı', 'Bu kayıt bağlantısı yönetici tarafından kapatıldı.'); }, function(){});
+    if(v.kat === 'anons'){ dvAnonsAc(); return; }
+    MOD = v.kat; rolSec(MOD);
+    d.ref(DV_ORTAM + 'sahaGorunum/ses/uzak/' + v.kat).on('value', function(s3){ UZAK = s3.val() || {}; DV_HAZIR = true;
+      if(!kaydediliyor) bilgileriYukle().then(function(){ ilerlemeCiz(); listeCiz(); cumleCiz(); }); }, function(e){ hata('Kayıtlar okunamadı: ' + ((e && e.message) || e)); });
+  }).catch(function(e){ dvKapali('Bağlantı açılamadı', 'İnternet bağlantını kontrol edip sayfayı yenile. (' + ((e && e.message) || e) + ')'); });
+}
+function dvAnonsAc(){
+  $('rStadyum').classList.add('on'); document.body.classList.add('stadMod');
+  ST.sekme = 'an'; $('sGiris').style.display = 'none'; $('sIc').style.display = ''; stVeri().then(function(){ stGrupCiz(); stCiz(); });
+}
+if(DAVET){ dbAc().catch(function(){}).then(function(){ var _s = stadYukle(); if(_s && _s.then) _s.then(function(){ if(DAVET_KAT && DAVET_KAT !== 'anons'){ rolSec(MOD); } }); dvBasla(); }); }
+else dbAc().then(function(){ var _s = stadYukle(); rolSec(MOD); if(_s && _s.then) _s.then(function(){ if(MOD !== 'diyalog') rolSec(MOD); }); if(Object.keys(kayitlar).length) $('nasil').open = false; })
   .catch(function(e){ hata('Kayıt deposu açılamadı (gizli sekme olabilir): ' + ((e && e.message) || e)); });
 document.addEventListener('visibilitychange', function(){ if(document.hidden && kaydediliyor) kayitBitir(); });
 })();
