@@ -13,9 +13,9 @@ const DB = 'https://superlig-208e3-default-rtdb.europe-west1.firebasedatabase.ap
     for(const lid of Object.keys(L).slice(-6)){ const T = await al(yol + '/' + lid + '/teams') || {};
       const st = Object.values(T).map(t => t && t.stadium).filter(Boolean); if(st.length) console.log('STADYUM', yol, lid, JSON.stringify(st)); }
   }
-  for(const kok of ['test/', '']){
+  for(const kok of ['test/', '', 'skorbord/', 'test/skorbord/']){
     console.log('\n===== ' + (kok || 'KÖK') + ' =====');
-    const ses = await al(kok + 'sahaGorunum/ses') || {};
+    const ses = await al(kok + 'sahaGorunum/ses') || {}; { const G = await al(kok + 'sahaGorunum', '?shallow=true') || {}; console.log('sahaGorunum alt dallar:', Object.keys(G).join(',') || 'YOK'); }
     const m = ses.muzikler || {};
     { const S = ses.kayitSilinen || {}; const K = Object.keys(S); console.log('kayitSilinen:', K.length, K.slice(0, 12).join(','), '| alanlar:', Object.keys(ses).join(',')); }
     console.log('müzik sayısı:', Object.keys(m).length, '| seviye', ses.muzikSeviye, '| spiker', ses.spkSesSpiker, ses.spkSesSpikerAd ? '(adlı)' : '', '| yorumcu', ses.spkSesYorumcu);
@@ -72,7 +72,7 @@ const DB = 'https://superlig-208e3-default-rtdb.europe-west1.firebasedatabase.ap
   }
 
   // (2026-11-06) APK kabuğundan gelen kayıtlar
-  for(const kok of ['test/', '']){
+  for(const kok of ['test/', '', 'skorbord/', 'test/skorbord/']){
     const L = Object.assign({}, await al(kok + 'diagnostics/logs', '?orderBy="$key"&limitToLast=1500') || {}, await al(kok + 'diagnostics/apk', '?orderBy="$key"&limitToLast=1500') || {});   // (2026-11-07) olağan APK olayları ayrı yerde
     const A = Object.values(L).filter(x => x && /SahaApp|; wv\)/.test(String(x.ua || '')) && x.ts > Date.now() - 24 * 3600e3).sort((a, b) => a.ts - b.ts);
     console.log('\n===== APK ' + (kok || 'KÖK') + ' kayıt: ' + A.length);
@@ -81,7 +81,7 @@ const DB = 'https://superlig-208e3-default-rtdb.europe-west1.firebasedatabase.ap
     Object.values(D).filter(x => x && /SahaApp|; wv\)/.test(String(x.ua || ''))).forEach(x => console.log('CIHAZ', saat(x.sonGorulme || 0), x.sahaSurum || x.surum || '', String(x.ua || '').slice(-90)));
   }
   // (2026-11-07) Maç performans özetleri (saha_perf) ve SAHA'nın son 2 saatteki kasma/hata kayıtları
-  for(const kok of ['test/', '']){
+  for(const kok of ['test/', '', 'skorbord/', 'test/skorbord/']){
     const L = await al(kok + 'diagnostics/logs', '?orderBy="$key"&limitToLast=2500') || {};
     const P = Object.values(L).filter(x => x && x.mod === 'saha_perf').sort((a, b) => a.ts - b.ts);
     console.log('\n===== MAÇ PERFORMANS ' + (kok || 'KÖK') + ': ' + P.length);
