@@ -894,11 +894,30 @@ $('sKayit').onclick = function(){
 $('sDosya').onclick = function(){ $('sDosyaG').click(); };
 $('sDosyaG').onchange = function(){ var f = this.files[0]; this.value = ''; if(!f) return; if(f.size > 12e6){ stNot('Dosya 12 MB\'tan büyük olamaz.', 'h'); return; }
   ST.blob = f; ST.tip = f.type || 'audio/mpeg'; if(!$('sAd').value) $('sAd').value = f.name.replace(/\.[^.]+$/, '').slice(0, 40); stDugme(); stNot('Dosya hazır. Dinle, uygunsa yükle.', 'i'); };
-function stGonder(blob, yol, tip, ilerle){ return new Promise(function(ok, no){ var x = new XMLHttpRequest(); x.open('POST', SUP.url + '/storage/v1/object/' + SUP.kova + '/' + yol);
-  x.setRequestHeader('Authorization', 'Bearer ' + SUP.anahtar); x.setRequestHeader('apikey', SUP.anahtar); x.setRequestHeader('Content-Type', tip); x.setRequestHeader('x-upsert', 'false');
-  if(x.upload) x.upload.onprogress = function(e){ if(e.lengthComputable) ilerle(e.loaded / e.total); };
-  x.onload = function(){ x.status >= 200 && x.status < 300 ? ok(SUP.url + '/storage/v1/object/public/' + SUP.kova + '/' + yol) : no(new Error('Yükleme reddedildi (' + x.status + ')')); };
-  x.onerror = function(){ no(new Error('Bağlantı koptu, tekrar dene')); }; x.send(blob); }); }
+/* YÜKLEME: MEDYA KAPISI (2026-12-12-B). Supabase projesi 2026-12-05'te kapatıldı; doğrudan Supabase'e giden yükleme
+   "Bağlantı koptu" hatası veriyordu. Dosya artık uygulamaların ortak medya kapısına (Cloudflare, B2 + ImageKit) gider.
+   Kapı Firebase oturumunu (bağlantıyla gelende anonim) doğrular; ses dosyalarına günlük sınır uygulamaz. Yol "test/" ile
+   BAŞLAMAZ (kapının test klasörü günde 40 dosyayla sınırlı); test/kök ayrımı yolun içindeki uzak/test|kok ile yapılır. */
+var MEDYA_KAPI = 'https://lig-medya.azataslan065.workers.dev', _kapiSoz = null;
+function stKapi(){ if(_kapiSoz) return _kapiSoz;
+  return (_kapiSoz = fetch('ortak/medya-ayar.json?t=' + Math.floor(Date.now() / 600000), { cache:'no-store' }).then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; })
+    .then(function(j){ return (j && typeof j.kapi === 'string' && /^https:\/\//.test(j.kapi)) ? j.kapi.replace(/\/+$/, '') : MEDYA_KAPI; })); }
+function stJeton(){ var a = stUygulama().auth(), u = a.currentUser;
+  return u ? u.getIdToken() : a.signInAnonymously().then(function(c){ return c.user.getIdToken(); }); }
+function stGonder(blob, yol, tip, ilerle){
+  return Promise.all([stKapi(), stJeton()]).then(function(v){ var kapi = v[0], tk = v[1];
+    return new Promise(function(ok, no){ var x = new XMLHttpRequest(), bitti = false;
+      var son = function(e, u){ if(bitti) return; bitti = true; clearTimeout(z); e ? no(e) : ok(u); };
+      var z = setTimeout(function(){ try{ x.abort(); }catch(e){} son(new Error('Sunucu yanıt vermedi, tekrar dene')); }, 120000);
+      x.open('POST', kapi + '/yukle', true);
+      x.setRequestHeader('Authorization', 'Bearer ' + tk); x.setRequestHeader('Content-Type', tip); x.setRequestHeader('X-Yol', yol);
+      if(x.upload) x.upload.onprogress = function(e){ if(e.lengthComputable) ilerle(e.loaded / e.total); };
+      x.onload = function(){ var j = null; try{ j = JSON.parse(x.responseText); }catch(e){}
+        if(x.status >= 200 && x.status < 300 && j && j.ok && j.url) return son(null, j.url);
+        son(new Error((j && j.hata) || ('Yükleme reddedildi (' + x.status + ')'))); };
+      x.onerror = function(){ son(new Error('Sunucuya ulaşılamadı, internet bağlantını kontrol edip tekrar dene')); };
+      x.onabort = function(){ son(new Error('Yükleme yarıda kaldı, tekrar dene')); };
+      x.send(blob); }); }); }
 function stYaz(yol, deger){ var u = {}; u['sahaGorunum/' + yol] = deger; u['test/sahaGorunum/' + yol] = deger; return ST.d.ref().update(u); }
 function stSil(yol, x){ if(!confirm('Bu kayıt silinsin mi?')) return;
   stYaz(yol, null).then(function(){ var y = String(x.url || '').split('/public/' + SUP.kova + '/')[1];

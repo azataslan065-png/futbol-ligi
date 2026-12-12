@@ -129,7 +129,8 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
     await bek('Kök: kullanıcı SAHA sürüm notlarını yazamaz', false, () => set(ref(anon, 'sahaSurumNotlari'), { versions: [] }));
     await bek('Fotoğraflı geri bildirim yazılır', true, () => set(ref(ali, T + 'sahaVeri/leagues/L1/feedback/fb2'), { user: 'Ali', uid: 'v_ali', text: 'x', photo: 'https://x/y.jpg', ts: 1, status: 'pending' }));
     // 9) SES KAYDI BAĞLANTISI (2026-12-10-A): bağlantıyla yalnızca seçilen kategoriye, yalnızca YENİ kayıt yazılır; mevcut kayıt değişmez/silinmez.
-    const U = 'https://oasyhelzshbehnpyrssw.supabase.co/storage/v1/object/public/videos/saha-ses/uzak/x.wav';
+    const U = 'https://lig-medya.azataslan065.workers.dev/b2/saha-ses/uzak/test/spiker/x.wav#yedek=https%3A%2F%2Fik.imagekit.io%2Fab12%2Fsaha-ses%2Fuzak%2Fx.wav';
+    const U2 = 'https://ik.imagekit.io/ab12/saha-ses/uzak/kok/anons/y.webm';
     await env.withSecurityRulesDisabled(async (c) => { const db = c.database();
       await set(ref(db, T + 'sesDavet'), { DS: { kat: 'spiker', aktif: true }, DA: { kat: 'anons', aktif: true }, DK: { kat: 'spiker', aktif: false } });
       await set(ref(db, T + 'sahaGorunum/ses/uzak/spiker/var1'), { m: 'x', url: U, d: 'DS' });
@@ -142,6 +143,10 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
     await bek('Kapatılmış bağlantıyla kayıt yazılamaz', false, () => set(ref(anon, T + 'sahaGorunum/ses/uzak/spiker/c2'), { m: 'x', url: U, d: 'DK' }));
     await bek('Bağlantısız kayıt yazılamaz', false, () => set(ref(anon, T + 'sahaGorunum/ses/uzak/spiker/c3'), { m: 'x', url: U }));
     await bek('Başka adresteki dosya yazılamaz', false, () => set(ref(anon, T + 'sahaGorunum/ses/uzak/spiker/c4'), { m: 'x', url: 'https://kotu.example/x.wav', d: 'DS' }));
+    await bek('Eski Supabase adresi yazılamaz', false, () => set(ref(anon, T + 'sahaGorunum/ses/uzak/spiker/c6'), { m: 'x', url: 'https://oasyhelzshbehnpyrssw.supabase.co/storage/v1/object/public/videos/saha-ses/uzak/x.wav', d: 'DS' }));
+    await bek('Kapıda saha-ses/uzak dışındaki dosya yazılamaz', false, () => set(ref(anon, T + 'sahaGorunum/ses/uzak/spiker/c7'), { m: 'x', url: 'https://lig-medya.azataslan065.workers.dev/b2/lig-medya/x.jpg', d: 'DS' }));
+    await bek('Benzer adla sahte alan adı yazılamaz', false, () => set(ref(anon, T + 'sahaGorunum/ses/uzak/spiker/c8'), { m: 'x', url: 'https://lig-medya.azataslan065.workers.dev.kotu.com/b2/saha-ses/uzak/x.wav', d: 'DS' }));
+    await bek('ImageKit adresiyle anons yazılır', true, () => set(ref(anon, T + 'sahaGorunum/anonsSes/_kirmizi'), { m: 'x', url: U2, d: 'DA' }));
     await bek('Anons bağlantısıyla yeni anons yazılır', true, () => set(ref(anon, T + 'sahaGorunum/anonsSes/_sari'), { m: 'x', url: U, d: 'DA' }));
     await bek('Anons bağlantısıyla mevcut anons değiştirilemez', false, () => set(ref(anon, T + 'sahaGorunum/anonsSes/_gol'), { m: 'y', url: U, d: 'DA' }));
     await bek('Anons bağlantısıyla spiker kaydı yazılamaz', false, () => set(ref(anon, T + 'sahaGorunum/ses/uzak/spiker/c5'), { m: 'x', url: U, d: 'DA' }));
