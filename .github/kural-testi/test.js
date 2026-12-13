@@ -384,6 +384,8 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   await bek('UM: sahip yönetici kodunu testsiz davete taşır', true, () => set(ref(admin, 'um/ozelKod'), 'kodaktif1'));
   await bek('UM: yönetici kodundaki kişi tüm testleri okur', true, () => get(ref(umA, 'um/beta')));
   await bek('UM: yönetici kodundaki kişi açılmamış uygulamanın testini de okur', true, () => get(ref(umA, 'um/beta/a2')));
+  await bek('UM: yönetici kodundaki kişi açılmamış uygulamanın testine giriş anahtarı üretir', true, async () => { await set(ref(admin, 'um/testAcik/a2'), true); return set(ref(umA, 'um/testGiris/yoneticitestanahtari12345'), { app: 'a2', t: serverTimestamp() }); });
+  await bek('UM: davetsiz test giriş anahtarı üretemez', false, () => set(ref(umX, 'um/testGiris/davetsiztestanahtari12345'), { app: 'a2', t: serverTimestamp() }));
   await bek('UM: davetsiz yine tüm testleri okuyamaz', false, () => get(ref(umX, 'um/beta')));
   await bek('UM: sahip yönetici kodunu geri alır', true, () => set(ref(admin, 'um/ozelKod'), 'kodbeta01'));
   await bek('UM: sahip geliştirici kodu oluşturur', true, () => set(ref(admin, 'um/gelistirici/gelkod01'), { name: 'Dev', active: true }));
