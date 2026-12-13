@@ -128,7 +128,7 @@ body.stadMod > :not(header):not(#stad):not(script):not(#davetBant):not(#davetKap
 body.davet header .rol, body.davet .disa, body.davet #rDiyalog, body.davet .filtre button[data-f="teslim"]{ display:none !important; }
 body.davet #sil{ color:#06140b; background:var(--yesil); border-color:var(--yesil); font-weight:800; }
 body.davet #sil:disabled{ background:var(--kart); color:var(--yazi); border-color:var(--cizgi); }
-body.davet-anons #sTaraftar, body.davet-anons #sIsim, body.davet-anons #sDosya, body.davet-anons #sGiris{ display:none !important; }
+body.davet #sDonustur, body.davet-anons #sTaraftar, body.davet-anons #sIsim, body.davet-anons #sDosya, body.davet-anons #sGiris{ display:none !important; }
 .davetBant{ display:none; margin:4px 0 10px; padding:10px 12px; border-radius:12px; background:#173a25; border:1px solid #2c6b45; color:#bff0cf; font-size:13.5px; line-height:1.5; }
 body.davet .davetBant{ display:block; }
 #davetKapali{ display:none; margin-top:30px; text-align:center; } #davetKapali h2{ font-size:20px; } #davetKapali p{ color:var(--soluk); font-size:14px; line-height:1.6; }
@@ -264,6 +264,10 @@ body.davetYok > :not(header):not(#davetKapali):not(script){ display:none !import
       <div id="sAnonsAra" style="display:none"><select id="sGrup" aria-label="Liste"></select>
         <div style="display:flex;gap:8px"><input type="text" id="sYeniAd" placeholder="Listede olmayan oyuncu adı" maxlength="40"><button class="b" id="sYeniEkle" style="height:44px">Ekle</button></div></div>
       <div id="sListe"></div></div>
+    <div class="skart" id="sDonustur" style="display:none"><h2>Oyun uyumluluğu</h2>
+      <p style="margin:0 0 8px;font-size:13px;color:var(--soluk);line-height:1.5">SAHA FUTBOL telefonda webm ve m4a kayıtları çalamaz. Bu düğme o biçimdeki eski taraftar, anons ve isim kayıtlarını WAV'a çevirip yeniden yükler (kayıt aynı yerde kalır, saha.html de çalar). Yeni kayıtlar zaten WAV olarak yüklenir.</p>
+      <div id="sDonDurum" style="font-size:14px;margin-bottom:8px"></div>
+      <button class="b" id="sDonBas" style="height:44px">Kontrol et</button></div>
   </div>
 </section>
 
@@ -580,6 +584,26 @@ function wav(pcm){
   v.setUint32(24, HZ, true); v.setUint32(28, HZ * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); y(36, 'data'); v.setUint32(40, pcm.length * 2, true);
   new Int16Array(b, 44).set(pcm); return new Uint8Array(b);
 }
+/* OYUN UYUMLU BİÇİM (2026-12-14, kullanıcı: "sesleri buradan kayıt altına alıp oyuna ekliyoruz, sistemi buna göre uyarla").
+   SAHA FUTBOL (Godot, Android) yalnız WAV, MP3 ve OGG Vorbis çalabilir; telefonda kaydedilen webm (Opus) ve m4a (AAC) çalınamaz.
+   Yüklemeden önce bu biçimler 22.050 Hz tek kanal 16 bit WAV'a çevrilir (saha.html de WAV'ı çalar). MP3/WAV dokunulmadan gider. */
+function oyunUyumlu(blob, tip){
+  var t = String(tip || blob.type || '').toLowerCase();
+  if(/wav/.test(t)) return Promise.resolve({ blob:blob, tip:'audio/wav', uz:'wav' });
+  if(/mpeg|mp3/.test(t)) return Promise.resolve({ blob:blob, tip:'audio/mpeg', uz:'mp3' });
+  var C = window.AudioContext || window.webkitAudioContext, c = new C();
+  return blob.arrayBuffer().then(function(ab){ return new Promise(function(ok, no){ var p = c.decodeAudioData(ab, ok, no); if(p && p.catch) p.catch(no); }); })
+    .then(function(b){
+      try{ c.close(); }catch(e){}
+      var O = window.OfflineAudioContext || window.webkitOfflineAudioContext, n = Math.max(1, Math.ceil(b.duration * HZ)), oc = new O(1, n, HZ), k = oc.createBufferSource();
+      k.buffer = b; k.connect(oc.destination); k.start(0);
+      return oc.startRendering();
+    }).then(function(r){
+      var f = r.getChannelData(0), pcm = new Int16Array(f.length);
+      for(var i = 0; i < f.length; i++){ var v = Math.max(-1, Math.min(1, f[i])); pcm[i] = v < 0 ? v * 32768 : v * 32767; }
+      return { blob:new Blob([wav(pcm)], { type:'audio/wav' }), tip:'audio/wav', uz:'wav' };
+    });
+}
 function zip(dosyalar){
   var enc = new TextEncoder(), parca = [], merkez = [], ofs = 0;
   dosyalar.forEach(function(f){
@@ -767,7 +791,37 @@ function stHata(e){ var m = String((e && e.message) || e || ''); return /PERMISS
 function stNot(m, sinif){ $('sDurum').textContent = m || ''; $('sDurum').className = sinif || ''; }
 function stKtx(){ var C = window.AudioContext || window.webkitAudioContext; if(!ST.ctx) ST.ctx = new C(); if(ST.ctx.state !== 'running') ST.ctx.resume(); return ST.ctx; }
 function stUygulama(){ if(!ST.app){ ST.app = firebase.apps.filter(function(a){ return a.name === 'sesKayit'; })[0] || firebase.initializeApp(FBK, 'sesKayit'); ST.d = ST.app.database(); } return ST.app; }
-function stAc(){ $('sGiris').style.display = 'none'; $('sIc').style.display = ''; stVeri(); }
+function stAc(){ $('sGiris').style.display = 'none'; $('sIc').style.display = ''; if(!DAVET) $('sDonustur').style.display = ''; stVeri(); }
+/* Eski kayıtları oyun için WAV'a çevirme (yalnız yönetici). Kayıt hangi ortamdaysa (kök / test) orada güncellenir; eski adres kaynakUrl'de kalır. */
+function donAdaylar(){
+  var d = ST.d, oku = function(y){ return d.ref(y).once('value').then(function(sn){ return sn.val(); }, function(){ return null; }); }, A = [];
+  var uyumsuz = function(u){ u = String(u || '').split('?')[0].toLowerCase(); return u && !/\.(wav|mp3)$/.test(u); };
+  return Promise.all(['', 'test/'].map(function(o){ return Promise.all([oku(o + 'sahaGorunum/anonsSes'), oku(o + 'sahaGorunum/taraftarSes'), oku(o + 'sahaGorunum/isimSes')]).then(function(V){
+    Object.keys(V[0] || {}).forEach(function(k){ var x = V[0][k]; if(x && uyumsuz(x.url)) A.push({ yol:o + 'sahaGorunum/anonsSes/' + k, x:x, kl:'anons' }); });
+    Object.keys(V[1] || {}).forEach(function(t){ Object.keys(V[1][t] || {}).forEach(function(k){ var x = V[1][t][k]; if(x && uyumsuz(x.url)) A.push({ yol:o + 'sahaGorunum/taraftarSes/' + t + '/' + k, x:x, kl:'taraftar/' + t }); }); });
+    Object.keys(V[2] || {}).forEach(function(r){ Object.keys(V[2][r] || {}).forEach(function(k){ Object.keys(V[2][r][k] || {}).forEach(function(tn){ var x = V[2][r][k][tn]; if(x && uyumsuz(x.url)) A.push({ yol:o + 'sahaGorunum/isimSes/' + r + '/' + k + '/' + tn, x:x, kl:'isim/' + r }); }); }); });
+  }); })).then(function(){ return A; });
+}
+$('sDonBas').onclick = function(){
+  var b = this, D = $('sDonDurum'); b.disabled = true; D.textContent = 'Kontrol ediliyor…';
+  donAdaylar().then(function(A){
+    if(!A.length){ D.textContent = 'Bütün kayıtlar oyunla uyumlu ✓'; b.disabled = false; b.textContent = 'Kontrol et'; b.onclick = $('sDonBas').onclick; return; }
+    D.textContent = A.length + ' kayıt dönüştürülecek.'; b.disabled = false; b.textContent = 'Dönüştür (' + A.length + ')';
+    b.onclick = function(){
+      b.disabled = true; var i = 0, hata = 0;
+      (function sonraki(){
+        if(i >= A.length){ D.textContent = 'Bitti: ' + (A.length - hata) + ' kayıt dönüştürüldü' + (hata ? ', ' + hata + ' kayıt dönüştürülemedi (dosya açılamadı).' : '.'); b.disabled = false; b.textContent = 'Kontrol et'; stVeri(); return; }
+        var a = A[i++]; D.textContent = 'Dönüştürülüyor ' + i + ' / ' + A.length + '…';
+        fetch(a.x.url).then(function(r){ if(!r.ok) throw new Error(r.status); return r.blob(); })
+          .then(function(bl){ return oyunUyumlu(bl, bl.type || (/\.m4a|\.mp4/.test(a.x.url) ? 'audio/mp4' : 'audio/webm')); })
+          .then(function(o){ return stGonder(o.blob, 'saha-ses/' + a.kl + '/' + Date.now() + '_' + Math.random().toString(36).slice(2, 7) + '.' + o.uz, o.tip, function(){}); })
+          .then(function(url){ var y = Object.assign({}, a.x, { url:url, kaynakUrl:a.x.url, donusum:Date.now() }); return ST.d.ref(a.yol).set(y); })
+          .catch(function(e){ hata++; console.warn('dönüştürülemedi', a.yol, e); })
+          .then(sonraki);
+      })();
+    };
+  }).catch(function(e){ D.textContent = stHata(e); b.disabled = false; });
+};
 function stadAc(){
   ['rSpiker', 'rYorumcu', 'rDiyalog'].forEach(function(k){ $(k).classList.remove('on'); }); $('rStadyum').classList.add('on'); document.body.classList.add('stadMod');
   if(!window.firebase){ $('sGirNot').textContent = 'Bağlantı kurulamadı, sayfayı yenile.'; return; }
@@ -785,11 +839,16 @@ function stVeri(){
   var d = ST.d, oku = function(y){ return d.ref(y).once('value').then(function(sn){ return sn.val(); }, function(){ return null; }); };
   var ligBul = function(o){ return oku(o + 'sahaVeri/activeDisplayLeague').then(function(id){ if(id) return id;
     return oku(o + 'sahaVeri/leaguesMeta').then(function(m){ m = m || {}; var ids = Object.keys(m); ids.sort(function(a, b){ return ((m[b] || {}).createdAt || 0) - ((m[a] || {}).createdAt || 0); }); return ids[0] || null; }); }); };
-  return Promise.all(['test/', ''].map(function(o){ return ligBul(o).then(function(id){ return id ? oku(o + 'sahaVeri/leagues/' + id + '/teams') : null; }); }).concat([oku('sahaGorunum/taraftarSes'), oku('sahaGorunum/anonsSes'), oku('test/sahaGorunum/taraftarSes'), oku('test/sahaGorunum/anonsSes'), oku('sahaGorunum/isimSes'), oku('test/sahaGorunum/isimSes'), oku('oyuncuHavuzu'), oku('test/oyuncuHavuzu')])).then(function(R){
+  return Promise.all(['test/', ''].map(function(o){ return ligBul(o).then(function(id){ return id ? oku(o + 'sahaVeri/leagues/' + id + '/teams') : null; }); }).concat([oku('sahaGorunum/taraftarSes'), oku('sahaGorunum/anonsSes'), oku('test/sahaGorunum/taraftarSes'), oku('test/sahaGorunum/anonsSes'), oku('sahaGorunum/isimSes'), oku('test/sahaGorunum/isimSes'), oku('oyuncuHavuzu'), oku('test/oyuncuHavuzu'), oku('uygulamaOzel/saha-futbol/takimlar'), oku('test/uygulamaOzel/saha-futbol/takimlar')])).then(function(R){
     var gor = {}, L = [];
     [R[0], R[1]].forEach(function(T){ Object.keys(T || {}).forEach(function(k){ var t = T[k] || {}, a = String(t.name || '').trim(), sl = stadSlug(a); if(!sl) return;
       var x = gor[sl]; if(!x){ x = gor[sl] = { ad:a, sl:sl, oy:{} }; L.push(x); }
       ['starting', 'bench'].forEach(function(b){ var q = (t.squad || {})[b] || []; (Array.isArray(q) ? q : Object.keys(q).map(function(i){ return q[i]; })).forEach(function(o){ var n = o && String(o.name || '').trim(); if(n) x.oy[n] = 1; }); }); }); });
+    /* (2026-12-14) SAHA FUTBOL takımları (Admin Paneli → SAHA FUTBOL → Takımlar; boşsa oyunun varsayılan dört takımı). Oyun taraftar
+       sesini stat sahibi takımın adından (aynı kısaltma kuralıyla) bulur; Puan Tablosu'nda olmayan takımlara da kayıt yapılabilsin. */
+    var SF = []; [R[10], R[11]].forEach(function(T){ (Array.isArray(T) ? T : Object.keys(T || {}).map(function(k){ return T[k]; })).forEach(function(t){ if(t && t.ad) SF.push(String(t.ad).trim()); }); });
+    if(!SF.length) SF = ['Azatspor FK', 'Fehimspor FK', 'Mazlumspor FK', 'Naimspor FK'];
+    SF.forEach(function(a){ var sl = stadSlug(a); if(sl && !gor[sl]){ gor[sl] = { ad:a + '  (SAHA FUTBOL)', sl:sl, oy:{} }; L.push(gor[sl]); } });
     L.sort(function(a, b){ return a.ad.localeCompare(b.ad, 'tr'); }); ST.takimlar = L;
     ST.klip = Object.assign({}, R[4] || {}); Object.keys(R[2] || {}).forEach(function(k){ ST.klip[k] = Object.assign({}, ST.klip[k], R[2][k]); });
     ST.anons = Object.assign({}, R[5] || {}, R[3] || {});
@@ -931,9 +990,9 @@ $('sYukle').onclick = function(){
   if(!_u || _u.isAnonymous){ $('sIc').style.display = 'none'; $('sGiris').style.display = ''; $('sGirNot').textContent = 'Oturum düştü; yeniden giriş yap. Kaydın kaybolmadı, girişten sonra yükleyebilirsin.'; return; } var tr = ST.sekme === 'tr', sl = $('sTakim').value;
   if(tr && !sl){ stNot('Önce takım seç.', 'h'); return; } if(!tr && !ST.hedef) return;
   var ad = tr ? ($('sAd').value.trim() || TUR_AD[ST.tur]) : ST.hedef.m, klasor = 'saha-ses/' + (tr ? 'taraftar/' + sl : (ST.sekme === 'is' ? 'isim/' + ST.rol : 'anons'));
-  var uz = /mp4|m4a|aac/.test(ST.tip) ? 'm4a' : (/mpeg|mp3/.test(ST.tip) ? 'mp3' : (/ogg/.test(ST.tip) ? 'ogg' : (/wav/.test(ST.tip) ? 'wav' : 'webm')));
-  var yol = klasor + '/' + Date.now() + '_' + Math.random().toString(36).slice(2, 7) + '.' + uz; this.disabled = true;
-  stGonder(ST.blob, yol, ST.tip.split(';')[0] || 'audio/webm', function(o){ stNot('Yükleniyor… %' + Math.round(o * 100)); }).then(function(url){
+  var bas = klasor + '/' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), yol = ''; this.disabled = true; stNot('Oyun için hazırlanıyor…');
+  oyunUyumlu(ST.blob, ST.tip).then(function(o){ yol = bas + '.' + o.uz;
+    return stGonder(o.blob, yol, o.tip, function(x){ stNot('Yükleniyor… %' + Math.round(x * 100)); }); }).then(function(url){
     var eski = !tr && stHarita()[ST.hedef.k], dg = tr ? { ad:ad, tur:ST.tur, url:url, t:Date.now() } : { m:ad, url:url, t:Date.now() }, y = tr ? 'taraftarSes/' + sl + '/' + yol.split('/').pop().split('.')[0] : stYol(ST.hedef.k);
     // Yeniden okunan kaydın eski dosyası depodan silinir.
     if(eski && eski.url) try{ var ey = String(eski.url).split('/public/' + SUP.kova + '/')[1]; if(ey) fetch(SUP.url + '/storage/v1/object/' + SUP.kova + '/' + ey, { method:'DELETE', headers:{ Authorization:'Bearer ' + SUP.anahtar, apikey:SUP.anahtar } }).catch(function(){}); }catch(_e){}
@@ -943,9 +1002,10 @@ $('sYukle').onclick = function(){
 function dvAnonsYukle(btn){
   if(DAVET_KAT !== 'anons' || !ST.hedef || ST.sekme !== 'an') return;
   if(stHarita()[ST.hedef.k]){ stNot('Bu satır kaydedildi; kayıtlı sesler değiştirilemez.', 'h'); return; }
-  var uz = /mp4|m4a|aac/.test(ST.tip) ? 'm4a' : (/ogg/.test(ST.tip) ? 'ogg' : 'webm'), h = ST.hedef;
-  var yol = 'saha-ses/uzak/' + (DV_ORTAM ? 'test/' : 'kok/') + 'anons/' + Date.now() + '_' + Math.random().toString(36).slice(2, 7) + '.' + uz; btn.disabled = true;
-  stGonder(ST.blob, yol, ST.tip.split(';')[0] || 'audio/webm', function(o){ stNot('Yükleniyor… %' + Math.round(o * 100)); }).then(function(url){
+  var h = ST.hedef, bas = 'saha-ses/uzak/' + (DV_ORTAM ? 'test/' : 'kok/') + 'anons/' + Date.now() + '_' + Math.random().toString(36).slice(2, 7); btn.disabled = true;
+  stNot('Hazırlanıyor…');
+  oyunUyumlu(ST.blob, ST.tip).then(function(o){
+    return stGonder(o.blob, bas + '.' + o.uz, o.tip, function(x){ stNot('Yükleniyor… %' + Math.round(x * 100)); }); }).then(function(url){
     return ST.d.ref(DV_ORTAM + 'sahaGorunum/anonsSes/' + h.k).set({ m:h.m, url:url, t:Date.now(), d:DAVET });
   }).then(function(){ ST.blob = null; $('sKayit').textContent = 'KAYDET'; stDugme(); ST.hedef = null; return stVeri(); }).then(function(){ stCiz(); stNot('Kaydedildi ✓', 'i'); })
     .catch(function(e){ var m = String((e && e.message) || e || ''); stNot(/PERMISSION_DENIED|permission/i.test(m) ? 'Kaydedilemedi: bu satır zaten kaydedilmiş ya da bağlantı kapatılmış.' : stHata(e), 'h'); stDugme(); });
@@ -967,7 +1027,7 @@ function dvKaydet(){
   $('sil').disabled = true; $('kayit').disabled = true; $('uyari').className = 'uyarilar'; $('uyari').textContent = 'Kaydediliyor… %0';
   stGonder(new Blob([wav(T.pcm)], { type:'audio/wav' }), yol, 'audio/wav', function(o){ $('uyari').textContent = 'Kaydediliyor… %' + Math.round(o * 100); }).then(function(url){
     return stUygulama().database().ref(DV_ORTAM + 'sahaGorunum/ses/uzak/' + rol + '/' + x.id).set({ m:T.metin || x.m, url:url, t:Date.now(), sure:Math.round(T.sure * 100) / 100, d:DAVET,
-      uyari:(T.uyari || []).join(' · ') });
+      uyari:(T.uyari || []).join(' · '), tur:(x.tur || []).join(',') });
   }).then(function(){
     TASLAK = null; UZAK[x.id] = UZAK[x.id] || { url:'x', m:T.metin, sure:T.sure }; bilgileriYukle().then(function(){ ilerlemeCiz(); listeCiz(); cumleCiz();
       $('uyari').className = 'uyarilar iyi'; $('uyari').textContent = 'Kaydedildi ✓';
