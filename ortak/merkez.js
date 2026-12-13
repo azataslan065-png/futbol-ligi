@@ -41,8 +41,13 @@
     { k: 'kumanda', tur: 'arac', ad: 'Kumanda', logo: GH + 'kumanda/ikon-192.png', paket: ['com.azat.kumanda'], site: GH + 'kumanda/' },
     { k: 'kumbara', tur: 'ozel', ad: 'Kumbara', logo: GH + 'kumbara/icon-192.png', paket: [], site: GH + 'kumbara/' },
     { k: 'kapisma-tablosu', tur: 'arac', ad: 'Kapışma Tablosu', logo: GH + 'kapisma-tablosu/icon-192.png', paket: [], site: GH + 'kapisma-tablosu/', yonetim: GH + 'kapisma-tablosu/' + (TEST ? 'test/' : '') + 'futbol-admin-18e8n7.html' },
+    /* SAHA FUTBOL (2026-12-13): Godot ile yeniden yazılan Android futbol oyunu (depo saha-futbol). Sitesi yok (yalnız APK):
+       ayar tanımı ve logo depodan okunur (tanim). Ortak hesap/çevrim içi/bakım/bildirim/hata bu sistemden; lig ve oyun verisi
+       kendi Firebase projesinde. Şimdilik yalnız test panelinde görünür (kök sürümü yok). */
+    TEST ? { k: 'saha-futbol', tur: 'oyun', ad: 'SAHA FUTBOL', logo: 'https://raw.githubusercontent.com/azataslan065-png/saha-futbol/main/yonetim/ikon-192.png',
+      paket: ['com.azat.sahafutbol.test', 'com.azat.sahafutbol'], tanim: 'https://raw.githubusercontent.com/azataslan065-png/saha-futbol/main/yonetim/' } : null,
     { k: 'uygulama-merkezi', tur: 'arac', ad: 'Uygulama Merkezi', logo: GH + 'uygulama-merkezi/icons/icon-192.png', paket: ['com.azat.uygulamamerkezi'], site: UM_SITE, yonetim: UM_SITE + 'admin.html' }
-  ];
+  ].filter(Boolean);
   var bul = function(k){ for (var i = 0; i < APPS.length; i++) if (APPS[i].k === k) return APPS[i]; return null; };
   var R = function(p){ return (window._ptGercekRef || firebase.database().ref.bind(firebase.database()))(p); };
   var es = function(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -563,9 +568,9 @@
   V.tanim = {};
   function tanimYukle(){
     APPS.forEach(function(a){
-      if (!a.site || a.tur === 'veri' || V.tanim[a.k] !== undefined) return;
+      if (!(a.site || a.tanim) || a.tur === 'veri' || V.tanim[a.k] !== undefined) return;
       V.tanim[a.k] = null;
-      var adres = a.site + (TEST && a.tur !== 'arac' ? 'test/' : '') + 'yonetim.json';
+      var adres = (a.tanim || a.site) + (TEST && a.tur !== 'arac' ? 'test/' : '') + 'yonetim.json';   // tanim: sitesi olmayan uygulama (depodan)
       fetch(adres + '?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
         if (j && Array.isArray(j.bolumler) && j.bolumler.length) { V.tanim[a.k] = j; if (secili === a.k) ciz({ zorla: 1 }); }
       }).catch(function(){});
