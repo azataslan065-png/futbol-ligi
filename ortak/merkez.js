@@ -42,10 +42,10 @@
     { k: 'kumbara', tur: 'ozel', ad: 'Kumbara', logo: GH + 'kumbara/icon-192.png', paket: [], site: GH + 'kumbara/' },
     { k: 'kapisma-tablosu', tur: 'arac', ad: 'Kapışma Tablosu', logo: GH + 'kapisma-tablosu/icon-192.png', paket: [], site: GH + 'kapisma-tablosu/', yonetim: GH + 'kapisma-tablosu/' + (TEST ? 'test/' : '') + 'futbol-admin-18e8n7.html' },
     /* SAHA FUTBOL (2026-12-13): Godot ile yeniden yazılan Android futbol oyunu (depo saha-futbol). Sitesi yok (yalnız APK):
-       ayar tanımı ve logo depodan okunur (tanim). Ortak hesap/çevrim içi/bakım/bildirim/hata bu sistemden; lig ve oyun verisi
-       kendi Firebase projesinde. Şimdilik yalnız test panelinde görünür (kök sürümü yok). */
-    TEST ? { k: 'saha-futbol', tur: 'oyun', ad: 'SAHA FUTBOL', logo: 'https://raw.githubusercontent.com/azataslan065-png/saha-futbol/main/yonetim/ikon-192.png',
-      paket: ['com.azat.sahafutbol.test', 'com.azat.sahafutbol'], tanim: 'https://raw.githubusercontent.com/azataslan065-png/saha-futbol/main/yonetim/' } : null,
+       ayar tanımı ve logo depodan okunur (tanim; test panelinde yonetim/test/yonetim.json, kökte yonetim/yonetim.json).
+       Ortak hesap/çevrim içi/bakım/bildirim/hata bu sistemden; lig ve oyun verisi kendi Firebase projelerinde (test/kök ayrı). */
+    { k: 'saha-futbol', tur: 'oyun', ad: 'SAHA FUTBOL', logo: 'https://raw.githubusercontent.com/azataslan065-png/saha-futbol/main/yonetim/ikon-192.png',
+      paket: [TEST ? 'com.azat.sahafutbol.test' : 'com.azat.sahafutbol'], tanim: 'https://raw.githubusercontent.com/azataslan065-png/saha-futbol/main/yonetim/' },
     { k: 'uygulama-merkezi', tur: 'arac', ad: 'Uygulama Merkezi', logo: GH + 'uygulama-merkezi/icons/icon-192.png', paket: ['com.azat.uygulamamerkezi'], site: UM_SITE, yonetim: UM_SITE + 'admin.html' }
   ].filter(Boolean);
   var bul = function(k){ for (var i = 0; i < APPS.length; i++) if (APPS[i].k === k) return APPS[i]; return null; };
