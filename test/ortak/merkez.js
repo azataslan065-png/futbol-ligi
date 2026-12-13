@@ -564,6 +564,8 @@
        { "surum": 1, "bolumler": [ { "baslik": "…", "alanlar": [ { "anahtar": "zorluk", "ad": "Zorluk", "tur": "secim",
          "secenekler": [["kolay","Kolay"],["normal","Normal"]], "varsayilan": "normal", "aciklama": "…" } ] } ] }
      tur: anahtar (açık/kapalı) · sayi (min, max, adim) · metin · uzunMetin · secim · renk · gizli (yalnızca girişli oyuncu okur)
+          · liste (satır ekle/sil; "alt": her satırın alanları [{anahtar, ad, tur: metin|sayi|renk|secim|anahtar, min, max, secenekler, varsayilan}],
+            "ekle": düğme yazısı, "en_cok": satır sınırı). Değer nesne dizisi olarak kaydedilir (ör. takımlar, sponsorlar).
      Değerler: uygulamaOzel/<uygulama> · gizliler: uygulamaGizli/<uygulama>/<anahtar>. Oyunda: Baglanti.ayar() / Baglanti.gizli(). */
   V.tanim = {};
   function tanimYukle(){
@@ -590,7 +592,19 @@
     Promise.all([once(ON + 'uygulamaOzel/' + a.k), R(ON + 'uygulamaOzelGecmis/' + a.k).orderByChild('t').limitToLast(20).once('value').then(function(x){ return x.val(); }, function(){ return null; })].concat(gizliler.map(function(k){ return once(ON + 'uygulamaGizli/' + a.k + '/' + k); }))).then(function(r){
       var deger = r[0] || {}, gecmis = r[1] || {}, gz = {}; gizliler.forEach(function(k, i){ gz[k] = r[i + 2]; });
       var adOf = {}; tn.bolumler.forEach(function(b){ (b.alanlar || []).forEach(function(f){ adOf[f.anahtar] = f.ad || f.anahtar; }); });
-      var gYaz = function(v){ return v === true ? 'açık' : v === false ? 'kapalı' : v == null || v === '' ? 'varsayılan' : String(v).slice(0, 40); };
+      var dz = function(x){ return x !== null && typeof x === 'object' ? JSON.stringify(Array.isArray(x) ? x : Object.values(x)) : String(x); };
+      var gYaz = function(v){ if (v !== null && typeof v === 'object') return Object.keys(v).length + ' kayıt'; return v === true ? 'açık' : v === false ? 'kapalı' : v == null || v === '' ? 'varsayılan' : String(v).slice(0, 40); };
+      // liste satırı: alt alanlar iki sütunlu ızgarada, sağ üstte sil
+      var lSatir = function(f, x){
+        return '<div class="mz-lsat" style="border:1px solid var(--br,#334);border-radius:12px;padding:.25rem .6rem .55rem;margin-top:.55rem">' +
+          '<div style="text-align:right"><button type="button" class="mz-ac-btn" data-lsil="1" style="color:#f87171">Sil</button></div><div class="mz-iki">' +
+          (f.alt || []).map(function(a){ var v = x[a.anahtar] !== undefined ? x[a.anahtar] : a.varsayilan, ic;
+            if (a.tur === 'renk') ic = '<input type="color" data-a="' + es(a.anahtar) + '" value="' + es(v || '#cc2222') + '" style="width:100%;height:38px;border:0;background:none;padding:0">';
+            else if (a.tur === 'secim') ic = '<select class="mz-ara" data-a="' + es(a.anahtar) + '">' + (a.secenekler || []).map(function(o){ o = Array.isArray(o) ? o : [o, o]; return '<option value="' + es(o[0]) + '"' + (String(o[0]) === String(v) ? ' selected' : '') + '>' + es(o[1]) + '</option>'; }).join('') + '</select>';
+            else if (a.tur === 'anahtar') ic = '<label class="mz-anah" style="margin-top:.2rem"><input type="checkbox" data-a="' + es(a.anahtar) + '"' + (v ? ' checked' : '') + '><span></span></label>';
+            else ic = '<input type="text"' + (a.tur === 'sayi' ? ' inputmode="decimal"' : '') + ' data-a="' + es(a.anahtar) + '" maxlength="200" value="' + es(v == null ? '' : v) + '" placeholder="' + es(a.tur === 'sayi' ? (a.min != null ? a.min : '') + (a.max != null ? ' – ' + a.max : '') : (a.ipucu || '')) + '">';
+            return '<div><label>' + es(a.ad || a.anahtar) + '</label>' + ic + '</div>'; }).join('') + '</div></div>';
+      };
       var alan = function(f){
         var id = 'mzO_' + f.anahtar, v = deger[f.anahtar] !== undefined ? deger[f.anahtar] : f.varsayilan;
         var bas = '<div class="mz-sat"' + (f.tur === 'anahtar' ? '' : ' style="display:block"') + '><div><b>' + es(f.ad || f.anahtar) + '</b>' + (f.aciklama ? '<small>' + es(f.aciklama) + '</small>' : '') + '</div>';
@@ -599,6 +613,8 @@
         if (f.tur === 'sayi') return bas + '<input type="text" inputmode="decimal" id="' + id + '" value="' + es(v == null ? '' : v) + '" placeholder="' + (f.min != null ? f.min : '') + (f.max != null ? ' – ' + f.max : '') + '"></div>';
         if (f.tur === 'renk') return bas + '<input type="color" id="' + id + '" value="' + es(v || '#6d28d9') + '" style="margin-top:.5rem;width:64px;height:40px;border:0;background:none"></div>';
         if (f.tur === 'uzunMetin') return bas + '<textarea id="' + id + '" maxlength="1000">' + es(v == null ? '' : v) + '</textarea></div>';
+        if (f.tur === 'liste') { var l = Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.values(v) : []);
+          return bas + '<div id="' + id + '">' + l.map(function(x){ return lSatir(f, x || {}); }).join('') + '</div><button type="button" class="mz-btn ikinci" data-lekle="' + es(f.anahtar) + '" style="margin-top:.55rem">+ ' + es(f.ekle || 'Satır ekle') + '</button></div>'; }
         if (f.tur === 'gizli') { var x = gz[f.anahtar];
           return bas + '<div style="font-size:.72rem;margin-top:.45rem">' + (x ? '<span class="mz-rozet yesil" style="margin:0">Kayıtlı · sonu …' + es(String(x).slice(-4)) + '</span> <button type="button" class="mz-ac-btn" data-gsil="' + es(f.anahtar) + '" style="color:#f87171">Kaldır</button>' : '<span class="mz-rozet turuncu" style="margin:0">Girilmemiş</span>') + '</div>' +
             '<input type="password" id="' + id + '" autocomplete="off" placeholder="' + (x ? 'Değiştirmek için yeni değeri yazın' : 'Değeri yazın') + '"></div>'; }
@@ -609,6 +625,14 @@
         '<div class="mz-baslik">Değişiklik geçmişi</div>' + (function(){ var l = Object.values(gecmis).sort(function(x, y){ return (y.t || 0) - (x.t || 0); });
           return l.length ? '<div class="mz-kutu" style="padding:.3rem .8rem">' + l.map(function(x){ return '<div style="font-size:.72rem;padding:.4rem 0;border-bottom:1px solid var(--br)"><b>' + tarih(x.t) + '</b>' + (x.kim ? ' · ' + es(x.kim) : '') + (x.sifirla ? ' · <span style="color:#fbbf24">varsayılana döndü</span>' : '') +
             Object.keys(x.degisen || {}).map(function(k){ var d2 = x.degisen[k]; return '<div style="color:var(--mu)">' + es(adOf[k] || k) + ': ' + (d2 === 'gizli' ? 'değiştirildi' : es(gYaz(d2[0])) + ' → ' + es(gYaz(d2[1]))) + '</div>'; }).join('') + '</div>'; }).join('') + '</div>' : '<div class="mz-bos">Henüz değişiklik yok.</div>'; })();
+      g.onclick = function(ev){
+        var t = ev.target, ek = t.getAttribute && t.getAttribute('data-lekle');
+        if (ek) { var f0 = null; tn.bolumler.forEach(function(b){ (b.alanlar || []).forEach(function(f){ if (f.anahtar === ek) f0 = f; }); });
+          var kap = g.querySelector('#mzO_' + ek); if (!f0 || !kap) return;
+          if (f0.en_cok && kap.querySelectorAll('.mz-lsat').length >= f0.en_cok) return bildir('En çok ' + f0.en_cok + ' satır');
+          kap.insertAdjacentHTML('beforeend', lSatir(f0, {})); return; }
+        if (t.getAttribute && t.getAttribute('data-lsil')) { var sat = t.closest('.mz-lsat'); if (sat && confirm('Bu satır silinsin mi? (Kaydet\'e basınca geçerli olur)')) sat.remove(); }
+      };
       var kim = (function(){ var e = ((firebase.auth().currentUser || {}).email) || ''; var p = e.split('@'); return p.length === 2 ? p[0].slice(0, 2) + '***@' + p[1] : ''; })();
       var gecmisYaz = function(degisen, sifirla){ if (!Object.keys(degisen).length && !sifirla) return Promise.resolve(); var k = { t: Date.now(), degisen: degisen }; if (kim) k.kim = kim; if (sifirla) k.sifirla = true; return R(ON + 'uygulamaOzelGecmis/' + a.k).push(k).then(null, function(){}); };
       // Kök yönetim paneli henüz yokken kökteki oyunun ayarları buradan verilir: kaydedilmiş test ayarları (gizliler dahil) köke kopyalanır.
@@ -630,6 +654,18 @@
         var yeni = { t: Date.now() }, gizliYaz = {}, hataVar = '';
         tn.bolumler.forEach(function(b){ (b.alanlar || []).forEach(function(f){
           var e = g.querySelector('#mzO_' + f.anahtar); if (!e || !/^[A-Za-z0-9_]{1,40}$/.test(f.anahtar)) return;
+          if (f.tur === 'liste') { var dizi = [];
+            e.querySelectorAll('.mz-lsat').forEach(function(sat, si){ var o = {}, dolu = false;
+              (f.alt || []).forEach(function(a){ var ie = sat.querySelector('[data-a="' + a.anahtar + '"]'); if (!ie || hataVar) return;
+                if (a.tur === 'anahtar') { o[a.anahtar] = ie.checked; return; }
+                var t2 = String(ie.value || '').trim(); if (!t2) { if (a.zorunlu) hataVar = (f.ad || f.anahtar) + ' · ' + (si + 1) + '. satır: ' + (a.ad || a.anahtar) + ' boş olamaz'; return; }
+                if (a.tur === 'sayi') { var n2 = Number(t2.replace(',', '.'));
+                  if (!isFinite(n2) || (a.min != null && n2 < a.min) || (a.max != null && n2 > a.max)) { hataVar = (f.ad || f.anahtar) + ' · ' + (si + 1) + '. satır: ' + (a.ad || a.anahtar) + ' ' + (a.min != null ? a.min : '') + '–' + (a.max != null ? a.max : '') + ' olmalı'; return; }
+                  o[a.anahtar] = n2; } else o[a.anahtar] = t2.slice(0, 200);
+                if (a.tur !== 'renk' && a.tur !== 'secim') dolu = true; });
+              if (dolu) dizi.push(o); });
+            if (dizi.length) yeni[f.anahtar] = dizi.slice(0, f.en_cok || 60);
+            return; }
           if (f.tur === 'anahtar') yeni[f.anahtar] = e.checked;
           else if (f.tur === 'gizli') { var gv = (e.value || '').trim(); if (gv) gizliYaz[f.anahtar] = gv.slice(0, 500); }
           else if (f.tur === 'sayi') { var t = String(e.value || '').trim().replace(',', '.'); if (!t) return; var n = Number(t);
@@ -638,9 +674,9 @@
         }); });
         if (hataVar) return bildir(hataVar);
         // varsayılanla aynı değer kaydedilmez (sonradan varsayılan değişirse oyun yenisini alır)
-        tn.bolumler.forEach(function(b){ (b.alanlar || []).forEach(function(f){ if (f.tur !== 'gizli' && yeni[f.anahtar] !== undefined && deger[f.anahtar] === undefined && String(yeni[f.anahtar]) === String(f.varsayilan)) delete yeni[f.anahtar]; }); });
+        tn.bolumler.forEach(function(b){ (b.alanlar || []).forEach(function(f){ if (f.tur !== 'gizli' && yeni[f.anahtar] !== undefined && deger[f.anahtar] === undefined && dz(yeni[f.anahtar]) === dz(f.varsayilan)) delete yeni[f.anahtar]; }); });
         var degisen = {};
-        Object.keys(yeni).concat(Object.keys(deger)).forEach(function(k){ if (k === 't' || degisen[k]) return; if (String(yeni[k]) !== String(deger[k])) degisen[k] = [deger[k] === undefined ? null : deger[k], yeni[k] === undefined ? null : yeni[k]]; });
+        Object.keys(yeni).concat(Object.keys(deger)).forEach(function(k){ if (k === 't' || degisen[k]) return; if (dz(yeni[k]) !== dz(deger[k])) degisen[k] = [deger[k] === undefined ? null : deger[k], yeni[k] === undefined ? null : yeni[k]]; });
         Object.keys(gizliYaz).forEach(function(k){ degisen[k] = 'gizli'; });
         var isler = [R(ON + 'uygulamaOzel/' + a.k).set(yeni)];
         Object.keys(gizliYaz).forEach(function(k){ isler.push(R(ON + 'uygulamaGizli/' + a.k + '/' + k).set(gizliYaz[k])); });
