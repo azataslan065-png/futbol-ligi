@@ -379,6 +379,13 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   await bek('UM: yönetici kodundaki kişi yönetici uygulamalarını okur', true, () => get(ref(umB, 'um/ozel')));
   await bek('UM: başka koddaki davetli yine okuyamaz', false, () => get(ref(umA, 'um/ozel')));
   await bek('UM: davetsiz yönetici uygulamalarını okuyamaz', false, () => get(ref(umX, 'um/ozel')));
+  // (2026-12-13) yönetici davet kodu bütün test sürümlerini okur (sahip modu kalkınca yöneticinin testleri görmesi için)
+  await bek('UM: yönetici kodu olmadan testsiz davetli tüm testleri okuyamaz', false, () => get(ref(umA, 'um/beta')));
+  await bek('UM: sahip yönetici kodunu testsiz davete taşır', true, () => set(ref(admin, 'um/ozelKod'), 'kodaktif1'));
+  await bek('UM: yönetici kodundaki kişi tüm testleri okur', true, () => get(ref(umA, 'um/beta')));
+  await bek('UM: yönetici kodundaki kişi açılmamış uygulamanın testini de okur', true, () => get(ref(umA, 'um/beta/a2')));
+  await bek('UM: davetsiz yine tüm testleri okuyamaz', false, () => get(ref(umX, 'um/beta')));
+  await bek('UM: sahip yönetici kodunu geri alır', true, () => set(ref(admin, 'um/ozelKod'), 'kodbeta01'));
   await bek('UM: sahip geliştirici kodu oluşturur', true, () => set(ref(admin, 'um/gelistirici/gelkod01'), { name: 'Dev', active: true }));
   await bek('UM: geçersiz geliştirici koduyla bağlanılamaz', false, () => set(ref(umX, 'um/gclaims/UM_X'), 'uydurma'));
   await bek('UM: geliştirici koduyla bağlanılır', true, () => set(ref(umX, 'um/gclaims/UM_X'), 'gelkod01'));
