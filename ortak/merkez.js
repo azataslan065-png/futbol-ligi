@@ -564,9 +564,49 @@
        { "surum": 1, "bolumler": [ { "baslik": "…", "alanlar": [ { "anahtar": "zorluk", "ad": "Zorluk", "tur": "secim",
          "secenekler": [["kolay","Kolay"],["normal","Normal"]], "varsayilan": "normal", "aciklama": "…" } ] } ] }
      tur: anahtar (açık/kapalı) · sayi (min, max, adim) · metin · uzunMetin · secim · renk · gizli (yalnızca girişli oyuncu okur)
-          · liste (satır ekle/sil; "alt": her satırın alanları [{anahtar, ad, tur: metin|sayi|renk|secim|anahtar, min, max, secenekler, varsayilan}],
+          · liste (satır ekle/sil; "alt": her satırın alanları [{anahtar, ad, tur: metin|sayi|renk|secim|anahtar|medya, min, max, secenekler, varsayilan}],
             "ekle": düğme yazısı, "en_cok": satır sınırı). Değer nesne dizisi olarak kaydedilir (ör. takımlar, sponsorlar).
      Değerler: uygulamaOzel/<uygulama> · gizliler: uygulamaGizli/<uygulama>/<anahtar>. Oyunda: Baglanti.ayar() / Baglanti.gizli(). */
+  /* medya alanı (yonetim.json liste alt alanı tur:"medya"): fotoğraf en çok 1024 px JPG olarak, video tarayıcıda kare şeridine
+     (en çok 12 sn, 8 kare/sn, 256 px genişlik, 12 sütunluk JPG ızgara) çevrilerek yüklenir; oyun adresin sonundaki
+     #kare=..&sutun=..&fps=..&en=..&boy=.. bilgisiyle kareleri sırayla gösterir (telefonda video çözücü gerekmez). */
+  function medyaOnizle(v){
+    v = String(v || ''); if (!v) return '<div class="mz-monizle" style="font-size:.66rem;color:var(--mu)">Medya yok</div>';
+    var vid = /#.*kare=/.test(v);
+    return '<div class="mz-monizle" style="display:flex;align-items:center;gap:.4rem;font-size:.66rem;color:var(--mu)"><img src="' + es(v.split('#')[0]) + '" style="height:40px;max-width:160px;object-fit:' + (vid ? 'cover' : 'contain') + ';object-position:0 0;border-radius:6px;background:#000"' +
+      (vid ? ' title="video"' : '') + '><span>' + (vid ? 'Video · ' + ((/kare=(\d+)/.exec(v) || [])[1] || '?') + ' kare' : 'Fotoğraf') + '</span></div>';
+  }
+  function medyaHazirla(dosya, yaz){
+    var tuval = function(w, h){ var c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+    var blobla = function(c, q){ return new Promise(function(coz, red){ c.toBlob(function(b){ b ? coz(b) : red(new Error('görüntü üretilemedi')); }, 'image/jpeg', q); }); };
+    if (/^image\//.test(dosya.type)) {
+      yaz('Fotoğraf hazırlanıyor…');
+      return createImageBitmap(dosya).then(function(bm){
+        var k = Math.min(1, 1024 / Math.max(bm.width, bm.height)), c = tuval(Math.round(bm.width * k), Math.round(bm.height * k));
+        c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+        return blobla(c, 0.86).then(function(b){ return { blob: b, ek: '' }; });
+      });
+    }
+    if (!/^video\//.test(dosya.type)) return Promise.reject(new Error('fotoğraf ya da video seç'));
+    return new Promise(function(coz, red){
+      var v = document.createElement('video'), adr = URL.createObjectURL(dosya);
+      v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = adr;
+      v.onerror = function(){ URL.revokeObjectURL(adr); red(new Error('video açılamadı')); };
+      v.onloadedmetadata = function(){
+        var FPS = 8, sure = Math.min(isFinite(v.duration) ? v.duration : 0, 12), n = Math.max(2, Math.min(96, Math.floor(sure * FPS)));
+        var en = 256, boy = Math.max(32, Math.min(192, Math.round(256 * (v.videoHeight || 144) / (v.videoWidth || 256))));
+        var sut = 12, sat = Math.ceil(n / sut), c = tuval(en * sut, boy * sat), cx = c.getContext('2d'), i = 0;
+        cx.fillStyle = '#000'; cx.fillRect(0, 0, c.width, c.height);
+        var sonraki = function(){
+          if (i >= n) { URL.revokeObjectURL(adr); return blobla(c, 0.8).then(function(b){ coz({ blob: b, ek: '#kare=' + n + '&sutun=' + sut + '&fps=' + FPS + '&en=' + en + '&boy=' + boy }); }, red); }
+          yaz('Video kareleri: ' + (i + 1) + '/' + n);
+          v.onseeked = function(){ try{ cx.drawImage(v, (i % sut) * en, Math.floor(i / sut) * boy, en, boy); }catch(e){} i++; sonraki(); };
+          v.currentTime = Math.min(sure, i / FPS + 0.001);
+        };
+        sonraki();
+      };
+    });
+  }
   V.tanim = {};
   function tanimYukle(){
     APPS.forEach(function(a){
@@ -602,6 +642,8 @@
             if (a.tur === 'renk') ic = '<input type="color" data-a="' + es(a.anahtar) + '" value="' + es(v || '#cc2222') + '" style="width:100%;height:38px;border:0;background:none;padding:0">';
             else if (a.tur === 'secim') ic = '<select class="mz-ara" data-a="' + es(a.anahtar) + '">' + (a.secenekler || []).map(function(o){ o = Array.isArray(o) ? o : [o, o]; return '<option value="' + es(o[0]) + '"' + (String(o[0]) === String(v) ? ' selected' : '') + '>' + es(o[1]) + '</option>'; }).join('') + '</select>';
             else if (a.tur === 'anahtar') ic = '<label class="mz-anah" style="margin-top:.2rem"><input type="checkbox" data-a="' + es(a.anahtar) + '"' + (v ? ' checked' : '') + '><span></span></label>';
+            else if (a.tur === 'medya') ic = '<input type="hidden" data-a="' + es(a.anahtar) + '" value="' + es(v == null ? '' : v) + '">' + medyaOnizle(v) +
+              '<input type="file" accept="image/*,video/*" data-medya="1" style="margin-top:.35rem;font-size:.7rem;max-width:100%"><small data-mdurum style="display:block;color:var(--mu);font-size:.64rem"></small>';
             else ic = '<input type="text"' + (a.tur === 'sayi' ? ' inputmode="decimal"' : '') + ' data-a="' + es(a.anahtar) + '" maxlength="200" value="' + es(v == null ? '' : v) + '" placeholder="' + es(a.tur === 'sayi' ? (a.min != null ? a.min : '') + (a.max != null ? ' – ' + a.max : '') : (a.ipucu || '')) + '">';
             return '<div><label>' + es(a.ad || a.anahtar) + '</label>' + ic + '</div>'; }).join('') + '</div></div>';
       };
@@ -632,6 +674,19 @@
           if (f0.en_cok && kap.querySelectorAll('.mz-lsat').length >= f0.en_cok) return bildir('En çok ' + f0.en_cok + ' satır');
           kap.insertAdjacentHTML('beforeend', lSatir(f0, {})); return; }
         if (t.getAttribute && t.getAttribute('data-lsil')) { var sat = t.closest('.mz-lsat'); if (sat && confirm('Bu satır silinsin mi? (Kaydet\'e basınca geçerli olur)')) sat.remove(); }
+      };
+      g.onchange = function(ev){
+        var t = ev.target; if (!t.getAttribute || !t.getAttribute('data-medya') || !t.files || !t.files[0]) return;
+        var kutu = t.parentNode, gizli = kutu.querySelector('input[type=hidden]'), durum = kutu.querySelector('[data-mdurum]');
+        var yaz = function(m){ if (durum) durum.textContent = m; };
+        medyaHazirla(t.files[0], yaz).then(function(r){
+          yaz('Yükleniyor…');
+          if (!window.SahaMedya) throw new Error('medya kapısı yok');
+          return SahaMedya.yukle(r.blob, a.k + '/led/' + Date.now() + '.jpg', 'image/jpeg').then(function(url){ return String(url).split('#')[0] + r.ek; });
+        }).then(function(url){
+          gizli.value = url; var on = kutu.querySelector('.mz-monizle'); if (on) on.outerHTML = medyaOnizle(url);
+          yaz('Yüklendi. Kaydet\'e basınca geçerli olur.'); t.value = '';
+        }).catch(function(e){ yaz('Olmadı: ' + (e && e.message || e)); t.value = ''; });
       };
       var kim = (function(){ var e = ((firebase.auth().currentUser || {}).email) || ''; var p = e.split('@'); return p.length === 2 ? p[0].slice(0, 2) + '***@' + p[1] : ''; })();
       var gecmisYaz = function(degisen, sifirla){ if (!Object.keys(degisen).length && !sifirla) return Promise.resolve(); var k = { t: Date.now(), degisen: degisen }; if (kim) k.kim = kim; if (sifirla) k.sifirla = true; return R(ON + 'uygulamaOzelGecmis/' + a.k).push(k).then(null, function(){}); };
