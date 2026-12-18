@@ -65,10 +65,16 @@
   function stil(){
     if (document.getElementById('mzStil')) return;
     var s = document.createElement('style'); s.id = 'mzStil';
+    /* (2026-12-18, kullanıcı: "Genel olarak butonlar ve yazılar stabil değil") KÖK SEBEP: Merkez bazı renkleri sabit (koyu) yazıyordu
+       ve yönetim panelinde olmayan --s1 değişkenini kullanıyordu. Açık temada üst çubuk koyu kalıp geri/kapat simgeleri görünmüyor,
+       giriş kutuları koyu, seçili sekme ve rozet yazıları okunmuyordu. Artık her renk panelin tema değişkenlerinden ya da açık/koyu
+       temaya göre ayarlanan --mz-* renklerinden gelir; tarih seçici de temaya uyar. */
     s.textContent = [
+      ':root{--mz-yesil:#4ade80;--mz-sari:#fbbf24;--mz-kirmizi:#f87171;--mz-mor:#a78bfa;--mz-gri:#cbd5e1;color-scheme:dark}',
+      '[data-theme=light]{--mz-yesil:#15803d;--mz-sari:#b45309;--mz-kirmizi:#b91c1c;--mz-mor:#6d28d9;--mz-gri:#475569;color-scheme:light}',
       '#mzEkran{position:fixed;inset:0;z-index:9000;background:var(--bg,#0a0a12);color:var(--tx,#eef);overflow-y:auto;-webkit-overflow-scrolling:touch;font-family:inherit}',
       '#mzEkran *{box-sizing:border-box}',
-      '.mz-ust{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:.6rem;padding:calc(.6rem + env(safe-area-inset-top)) .9rem .6rem;background:rgba(10,10,18,.94);backdrop-filter:blur(12px);border-bottom:1px solid var(--br,#2a2a3a)}',
+      '.mz-ust{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:.6rem;padding:calc(.6rem + env(safe-area-inset-top)) .9rem .6rem;background:var(--bg,#0a0a12);backdrop-filter:blur(12px);border-bottom:1px solid var(--br,#2a2a3a)}',
       '.mz-ust h1{font-size:1rem;font-weight:900;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.mz-geri{background:none;border:0;color:var(--tx,#fff);font-size:1.3rem;width:38px;height:38px;border-radius:50%;cursor:pointer}',
       '.mz-pill{display:inline-flex;align-items:center;gap:.55rem;max-width:62%;min-height:44px;padding:.35rem .95rem .35rem .35rem;border:0;border-radius:999px;background:#6d28d9;color:#fff;font:inherit;font-weight:800;font-size:.88rem;cursor:pointer;box-shadow:0 4px 14px rgba(109,40,217,.35)}',
@@ -86,28 +92,28 @@
       '.mz-kart .ad{font-weight:800;font-size:.86rem;line-height:1.2}.mz-kart .sv{font-size:.64rem;color:var(--mu,#99a)}',
       '.mz-kart .sat{display:flex;justify-content:space-between;font-size:.7rem;padding:.12rem 0;color:var(--mu,#aab)}.mz-kart .sat b{color:var(--tx,#fff)}',
       '.mz-rozet{display:inline-block;font-size:.58rem;font-weight:800;border-radius:6px;padding:.12rem .38rem;margin:.35rem .25rem 0 0}',
-      '.mz-rozet.yesil{background:rgba(34,197,94,.16);color:#4ade80}.mz-rozet.turuncu{background:rgba(245,158,11,.16);color:#fbbf24}.mz-rozet.kirmizi{background:rgba(239,68,68,.16);color:#f87171}.mz-rozet.gri{background:rgba(148,163,184,.14);color:#cbd5e1}',
+      '.mz-rozet.yesil{background:rgba(34,197,94,.16);color:var(--mz-yesil)}.mz-rozet.turuncu{background:rgba(245,158,11,.16);color:var(--mz-sari)}.mz-rozet.kirmizi{background:rgba(239,68,68,.16);color:var(--mz-kirmizi)}.mz-rozet.gri{background:rgba(148,163,184,.14);color:var(--mz-gri)}',
       '.mz-nokta{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:.3rem;box-shadow:0 0 0 3px rgba(34,197,94,.18)}',
-      '.mz-sekmeler{display:flex;gap:.4rem;overflow-x:auto;margin:.2rem 0 .8rem;padding-bottom:.2rem}',
+      '.mz-sekmeler{display:flex;gap:.4rem;overflow-x:auto;margin:.2rem 0 .8rem;padding-bottom:.2rem;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}.mz-sekmeler::-webkit-scrollbar{display:none}.mz-sekmeler button:last-child{margin-right:1.6rem}',
       '.mz-sekmeler button{flex-shrink:0;border:1.5px solid var(--br,#2a2a3a);background:var(--s2,#16162a);color:var(--tx,#fff);border-radius:999px;padding:.5rem .9rem;font:inherit;font-size:.78rem;font-weight:800;cursor:pointer}',
-      '.mz-sekmeler button.on{background:#6d28d9;border-color:#6d28d9}',
+      '.mz-sekmeler button.on{background:#6d28d9;border-color:#6d28d9;color:#fff}',
       '.mz-kutu{background:var(--s2,#16162a);border:1px solid var(--br,#2a2a3a);border-radius:16px;padding:.85rem .9rem;margin-bottom:.7rem}',
       '.mz-sat{display:flex;align-items:center;justify-content:space-between;gap:.8rem}.mz-sat b{font-size:.86rem}.mz-sat small{display:block;font-size:.66rem;color:var(--mu,#99a);margin-top:.15rem;line-height:1.45}',
-      '.mz-kutu select.mz-ara{margin-top:.25rem}.mz-kutu textarea,.mz-kutu input[type=text],.mz-kutu input[type=url],.mz-kutu input[type=datetime-local],.mz-ara{width:100%;margin-top:.55rem;font:inherit;font-size:.82rem;padding:.6rem .7rem;border-radius:10px;border:1px solid var(--br,#2a2a3a);background:var(--s1,#0d0d18);color:var(--tx,#fff)}',
+      '.mz-kutu select.mz-ara{margin-top:.25rem}.mz-kutu textarea,.mz-kutu input[type=text],.mz-kutu input[type=url],.mz-kutu input[type=datetime-local],.mz-ara{width:100%;margin-top:.55rem;font:inherit;font-size:.82rem;padding:.6rem .7rem;border-radius:10px;border:1px solid var(--br,#2a2a3a);background:var(--s,#0d0d18);color:var(--tx,#fff)}',
       '.mz-kutu textarea{min-height:64px;resize:vertical}.mz-iki{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.mz-iki>*{min-width:0}.mz-iki input{min-width:0;max-width:100%}.mz-iki label{font-size:.64rem;color:var(--mu,#99a);display:block;margin-top:.5rem}',
       '.mz-anah{position:relative;width:46px;height:26px;flex-shrink:0}.mz-anah input{opacity:0;width:0;height:0}',
       '.mz-anah span{position:absolute;inset:0;border-radius:999px;background:var(--br,#333);transition:.2s;cursor:pointer}',
       '.mz-anah span:before{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}',
       '.mz-anah input:checked+span{background:#6d28d9}.mz-anah input:checked+span:before{transform:translateX(20px)}',
       '.mz-btn{width:100%;min-height:46px;border:0;border-radius:999px;background:#6d28d9;color:#fff;font:inherit;font-weight:800;font-size:.9rem;cursor:pointer;margin-top:.3rem}',
-      '.mz-btn.ikinci{background:transparent;border:1.5px solid var(--br,#2a2a3a);color:var(--tx,#fff)}.mz-btn.tehlike{background:rgba(239,68,68,.16);color:#f87171;border:1px solid rgba(239,68,68,.35)}',
+      '.mz-btn.ikinci{background:transparent;border:1.5px solid var(--br,#2a2a3a);color:var(--tx,#fff)}.mz-btn.tehlike{background:rgba(239,68,68,.16);color:var(--mz-kirmizi);border:1px solid rgba(239,68,68,.35)}',
       '.mz-satir{display:flex;align-items:center;gap:.7rem;padding:.65rem .2rem;border-bottom:1px solid var(--br,#232333);cursor:pointer}',
       '.mz-satir .av{width:38px;height:38px;border-radius:50%;background:#6d28d9;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;flex-shrink:0}',
       '.mz-satir .av.misafir{background:#475569}.mz-satir .ic{flex:1;min-width:0}.mz-satir b{font-size:.86rem}.mz-satir small{display:block;font-size:.66rem;color:var(--mu,#99a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.mz-bos{text-align:center;color:var(--mu,#99a);font-size:.8rem;padding:1.6rem .5rem}',
       '.mz-cerceve{width:100%;height:78vh;border:1px solid var(--br,#2a2a3a);border-radius:16px;background:#fff}',
       '#mzSecici,#mzSayfa{position:fixed;inset:0;z-index:9100;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}',
-      '#mzSecici .k,#mzSayfa .k{width:100%;max-width:520px;background:var(--s1,#14141f);border-radius:20px 20px 0 0;padding:1rem 1rem calc(1rem + env(safe-area-inset-bottom));max-height:86vh;overflow-y:auto}',
+      '#mzSecici .k,#mzSayfa .k{width:100%;max-width:520px;background:var(--s,#14141f);border-radius:20px 20px 0 0;padding:1rem 1rem calc(1rem + env(safe-area-inset-bottom));max-height:86vh;overflow-y:auto}',
       '#mzSecici .sec{display:flex;align-items:center;gap:.75rem;width:100%;background:var(--s2,#16162a);border:1.5px solid var(--br,#2a2a3a);border-radius:14px;padding:.55rem .7rem;margin-bottom:.45rem;color:inherit;font:inherit;text-align:left;cursor:pointer}',
       '#mzSecici .sec.on{border-color:#6d28d9;background:rgba(109,40,217,.16)}#mzSecici .sec img{width:38px;height:38px;border-radius:11px;object-fit:cover}',
       '#mzSecici .sec b{font-size:.86rem}#mzSecici .sec small{display:block;font-size:.64rem;color:var(--mu,#99a)}',
@@ -205,7 +211,7 @@
     var liste = APPS.slice().sort(function(x, y){ return durumOf(y).puan - durumOf(x).puan; });
     var top = { cev: 0, hata: 0, bekleyen: 0 };
     APPS.forEach(function(a){ var d = durumOf(a); top.cev += d.cev; top.hata += d.hata; top.bekleyen += d.bekleyen ? 1 : 0; });
-    ic.innerHTML = '<div class="mz-ozet"><div><b>' + top.cev + '</b><small>Şu an çevrim içi</small></div><div><b style="' + (top.hata ? 'color:#f87171' : '') + '">' + top.hata + '</b><small>Açık hata</small></div><div><b style="' + (top.bekleyen ? 'color:#fbbf24' : '') + '">' + top.bekleyen + '</b><small>Bekleyen sürüm</small></div></div>' +
+    ic.innerHTML = '<div class="mz-ozet"><div><b>' + top.cev + '</b><small>Şu an çevrim içi</small></div><div><b style="' + (top.hata ? 'color:var(--mz-kirmizi)' : '') + '">' + top.hata + '</b><small>Açık hata</small></div><div><b style="' + (top.bekleyen ? 'color:var(--mz-sari)' : '') + '">' + top.bekleyen + '</b><small>Bekleyen sürüm</small></div></div>' +
       (TEST ? '<div class="mz-rozet turuncu" style="margin:.4rem 0 0">TEST PANELİ · yalnızca test sürümleri ve test veritabanı</div>' : '') +
       '<div class="mz-baslik">Uygulamalar</div><div class="mz-kartlar">' + liste.map(kartHtml).join('') + '</div>' + gelistiriciHtml();
     ic.querySelectorAll('[data-uyg]').forEach(function(b){ b.onclick = function(){ uygulamaAc(b.getAttribute('data-uyg')); }; });
@@ -222,7 +228,7 @@
     if (!sekmeler.some(function(x){ return x[0] === sekme; })) sekme = 'genel';
     var d = durumOf(a);
     ic.innerHTML = '<div class="mz-sat" style="margin:.2rem 0 .7rem"><div style="display:flex;align-items:center;gap:.7rem;min-width:0"><img src="' + es(a.logo) + '" alt="" style="width:52px;height:52px;border-radius:14px" onerror="this.style.visibility=\'hidden\'">' +
-      '<div style="min-width:0"><b style="font-size:1.05rem">' + es(a.ad) + '</b><small>' + (d.s.version ? 'Yayında sürüm ' + es(d.s.version) : 'Mağazada sürüm yok') + (a.site ? ' · <a href="' + es(a.site + (TEST && a.tur === 'oyun' ? 'test/' : '')) + '" target="_blank" rel="noopener" style="color:#a78bfa">' + (TEST && a.tur === 'oyun' ? 'test sürümünü aç' : 'siteyi aç') + '</a>' : '') + '</small></div></div></div>' +
+      '<div style="min-width:0"><b style="font-size:1.05rem">' + es(a.ad) + '</b><small>' + (d.s.version ? 'Yayında sürüm ' + es(d.s.version) : 'Mağazada sürüm yok') + (a.site ? ' · <a href="' + es(a.site + (TEST && a.tur === 'oyun' ? 'test/' : '')) + '" target="_blank" rel="noopener" style="color:var(--mz-mor)">' + (TEST && a.tur === 'oyun' ? 'test sürümünü aç' : 'siteyi aç') + '</a>' : '') + '</small></div></div></div>' +
       '<div class="mz-sekmeler">' + sekmeler.map(function(x){ return '<button type="button" data-s="' + x[0] + '" class="' + (x[0] === sekme ? 'on' : '') + '">' + x[1] + (x[0] === 'cevrim' && d.cev ? ' · ' + d.cev : '') + '</button>'; }).join('') + '</div><div id="mzGovde"></div>';
     ic.querySelectorAll('[data-s]').forEach(function(b){ b.onclick = function(){ sekme = b.getAttribute('data-s'); ciz(true); }; });
     var onS = ic.querySelector('.mz-sekmeler .on'); if (onS) { ortala(onS); }
@@ -269,8 +275,8 @@
   function surumCiz(g, a){
     var s = V.surum[a.k], d = durumOf(a);
     var ozet = '<div class="mz-kutu"><div class="mz-bilgi"><span>Yayındaki sürüm</span><b>' + es(s && s.version || '—') + '</b><span>Yayına alınma</span><b>' + (s && s.apkMs ? tarih(s.apkMs) : '—') + '</b>' +
-      '<span>GitHub</span><b>' + (d.bekleyen ? '<span style="color:#fbbf24">Yeni sürüm bekliyor</span>' : 'Güncel') + '</b></div>' +
-      (V.sahip ? '' : '<small style="color:#fbbf24">Bu hesap Uygulama Merkezi\'nin sahibi değil; sürüm işlemleri için mağaza sahibi hesabıyla gir.</small>') + '</div>';
+      '<span>GitHub</span><b>' + (d.bekleyen ? '<span style="color:var(--mz-sari)">Yeni sürüm bekliyor</span>' : 'Güncel') + '</b></div>' +
+      (V.sahip ? '' : '<small style="color:var(--mz-sari)">Bu hesap Uygulama Merkezi\'nin sahibi değil; sürüm işlemleri için mağaza sahibi hesabıyla gir.</small>') + '</div>';
     if (!s || !s.umId) { g.innerHTML = ozet + '<div class="mz-kutu" style="font-size:.8rem">Bu uygulama Uygulama Merkezi\'nde yok.<button class="mz-btn ikinci" style="margin-top:.7rem" id="mzUmYeni">Mağaza yönetimini aç</button></div>'; g.querySelector('#mzUmYeni').onclick = function(){ window.open(UM_SITE + 'admin.html#/yeni', '_blank'); }; return; }
     g.innerHTML = ozet + '<iframe class="mz-cerceve" src="' + es(UM_SITE + 'admin.html#/duzenle/' + encodeURIComponent(s.umId)) + '" title="Uygulama Merkezi yönetimi"></iframe>';
   }
@@ -423,7 +429,7 @@
       var kt = g.querySelector('#mzSkL'); if (!kt) return;
       kt.innerHTML = liste.length ? '<div class="mz-kutu" style="padding:.3rem .8rem"><div style="font-size:.66rem;color:var(--mu);padding:.4rem 0">' + es(adOf(skorTablo)) + ' · ' + liste.length + ' oyuncu' + (liste.length === 100 ? ' (ilk 100)' : '') + '</div>' + liste.map(function(o, i){
         return '<div class="mz-satir" style="cursor:default"><div class="av" style="font-size:.8rem">' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1) + '</div><div class="ic"><b>' + es(o.ad || 'Oyuncu') + '</b><small>' + Number(o.puan || 0).toLocaleString('tr-TR') + ' puan' + (o.seviye != null ? ' · seviye ' + es(o.seviye) : '') + ' · ' + (o.t ? once2(o.t) : '') + '</small></div>' +
-          '<button class="mz-ac-btn" data-sil="' + es(o.uid) + '" style="color:#f87171">Sil</button></div>';
+          '<button class="mz-ac-btn" data-sil="' + es(o.uid) + '" style="color:var(--mz-kirmizi)">Sil</button></div>';
       }).join('') + '</div>' : '<div class="mz-bos">Bu tabloda henüz skor yok.</div>';
       kt.querySelectorAll('[data-sil]').forEach(function(b){ b.onclick = function(){
         var uid = b.getAttribute('data-sil'), o = liste.filter(function(x){ return x.uid === uid; })[0] || {};
@@ -489,7 +495,7 @@
       var kt = $('mzBlListe'); if (!kt) return;
       kt.innerHTML = l.length ? '<div class="mz-kutu" style="padding:.3rem .8rem">' + l.slice(0, 30).map(function(x, i){
         return '<div class="mz-satir" style="cursor:default"><div class="ic"><b>' + es(x.baslik || '') + '</b> <span class="mz-rozet ' + (x.durum === 'hata' ? 'kirmizi' : x.durum === 'planlı' ? 'gri' : 'yesil') + '" style="margin:0">' + es(x.tur + ' · ' + x.durum) + '</span><small>' + tarih(x.zaman) + (x.metin ? ' · ' + es(x.metin) : '') + '</small></div>' +
-          (x.yol ? '<button class="mz-ac-btn" data-i="' + i + '" style="color:#f87171">' + (x.durum === 'planlı' || x.durum === 'sırada' ? 'İptal' : 'Kaldır') + '</button>' : '') + '</div>';
+          (x.yol ? '<button class="mz-ac-btn" data-i="' + i + '" style="color:var(--mz-kirmizi)">' + (x.durum === 'planlı' || x.durum === 'sırada' ? 'İptal' : 'Kaldır') + '</button>' : '') + '</div>';
       }).join('') + '</div>' : '<div class="mz-bos">Henüz bildirim gönderilmedi.</div>';
       kt.querySelectorAll('[data-i]').forEach(function(b){ b.onclick = function(){ var x = l[+b.getAttribute('data-i')]; if (!confirm('"' + x.baslik + '" kaldırılsın mı?')) return; R(x.yol).remove().then(function(){ bildir('Kaldırıldı'); bildirimCiz(g, a); }, function(e){ bildir('Olmadı: ' + hata(e)); }); }; });
     });
@@ -514,7 +520,7 @@
           return '<div class="mz-kutu"' + (x.acik ? '' : ' style="opacity:.6"') + '><div style="font-size:.8rem;font-weight:800;word-break:break-word">' + es(x.mesaj) + '</div>' +
             '<small style="display:block;font-size:.66rem;color:var(--mu);margin-top:.2rem">' + x.sayi + ' kez · ' + Object.keys(x.kisi).length + ' kişi · son ' + once2(x.son) + ' · sürüm ' + es(Object.keys(x.surum).join(', ') || '—') + (x.yer ? ' · ' + es(x.yer) : '') + '</small>' +
             '<small style="display:block;font-size:.64rem;color:var(--mu)">' + es(Object.keys(x.cihaz).slice(0, 4).join(' · ')) + '</small>' +
-            (x.yigin ? '<details style="margin-top:.35rem"><summary style="font-size:.68rem;cursor:pointer;color:#a78bfa">Ayrıntı</summary><pre style="white-space:pre-wrap;font-size:.62rem;color:var(--mu);margin:.3rem 0 0">' + es(x.yigin) + '</pre></details>' : '') +
+            (x.yigin ? '<details style="margin-top:.35rem"><summary style="font-size:.68rem;cursor:pointer;color:var(--mz-mor)">Ayrıntı</summary><pre style="white-space:pre-wrap;font-size:.62rem;color:var(--mu);margin:.3rem 0 0">' + es(x.yigin) + '</pre></details>' : '') +
             (x.acik ? '<button class="mz-btn ikinci" data-c="' + i + '" style="margin-top:.5rem">Çözüldü</button>' : '<span class="mz-rozet yesil">çözüldü</span>') + '</div>';
         }).join('') : '<div class="mz-bos">Açık hata yok. 👍</div>');
         kt && kt.querySelectorAll('[data-c]').forEach(function(b){ b.onclick = function(){
@@ -529,7 +535,7 @@
         var kt = yaz('mzGb', l.length ? l.map(function(x, i){
           return '<div class="mz-kutu"' + (x.cozuldu ? ' style="opacity:.6"' : '') + '><div class="mz-sat"><div style="min-width:0"><b>' + es(x.ad || 'Oyuncu') + '</b> <span class="mz-rozet gri" style="margin:0">' + es(tur[x.tur] || 'Diğer') + '</span><small>' + tarih(x.t) + ' · sürüm ' + es(x.surum || '—') + ' · ' + es(x.cihaz || '') + '</small></div></div>' +
             '<div style="font-size:.8rem;margin:.4rem 0;white-space:pre-wrap;word-break:break-word">' + es(x.metin) + '</div>' +
-            (x.yanit ? '<div style="font-size:.74rem;color:#a78bfa">Yanıtınız: ' + es(x.yanit) + '</div>' : '<textarea data-y="' + i + '" maxlength="500" placeholder="Yanıt (oyuncuya mesaj olarak gider, isteğe bağlı)"></textarea>') +
+            (x.yanit ? '<div style="font-size:.74rem;color:var(--mz-mor)">Yanıtınız: ' + es(x.yanit) + '</div>' : '<textarea data-y="' + i + '" maxlength="500" placeholder="Yanıt (oyuncuya mesaj olarak gider, isteğe bağlı)"></textarea>') +
             (x.cozuldu ? '' : '<button class="mz-btn ikinci" data-g="' + i + '" style="margin-top:.4rem">' + (x.yanit ? 'Çözüldü' : 'Yanıtla / çözüldü') + '</button>') + '</div>';
         }).join('') : '<div class="mz-bos">Yeni geri bildirim yok.</div>');
         kt && kt.querySelectorAll('[data-g]').forEach(function(b){ b.onclick = function(){
@@ -637,7 +643,7 @@
       // liste satırı: alt alanlar iki sütunlu ızgarada, sağ üstte sil
       var lSatir = function(f, x){
         return '<div class="mz-lsat" style="border:1px solid var(--br,#334);border-radius:12px;padding:.25rem .6rem .55rem;margin-top:.55rem">' +
-          '<div style="text-align:right"><button type="button" class="mz-ac-btn" data-lsil="1" style="color:#f87171">Sil</button></div><div class="mz-iki">' +
+          '<div style="text-align:right"><button type="button" class="mz-ac-btn" data-lsil="1" style="color:var(--mz-kirmizi)">Sil</button></div><div class="mz-iki">' +
           (f.alt || []).map(function(a){ var v = x[a.anahtar] !== undefined ? x[a.anahtar] : a.varsayilan, ic;
             if (a.tur === 'renk') ic = '<input type="color" data-a="' + es(a.anahtar) + '" value="' + es(v || '#cc2222') + '" style="width:100%;height:38px;border:0;background:none;padding:0">';
             else if (a.tur === 'secim') ic = '<select class="mz-ara" data-a="' + es(a.anahtar) + '">' + (a.secenekler || []).map(function(o){ o = Array.isArray(o) ? o : [o, o]; return '<option value="' + es(o[0]) + '"' + (String(o[0]) === String(v) ? ' selected' : '') + '>' + es(o[1]) + '</option>'; }).join('') + '</select>';
@@ -658,14 +664,14 @@
         if (f.tur === 'liste') { var l = Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.values(v) : []);
           return bas + '<div id="' + id + '">' + l.map(function(x){ return lSatir(f, x || {}); }).join('') + '</div><button type="button" class="mz-btn ikinci" data-lekle="' + es(f.anahtar) + '" style="margin-top:.55rem">+ ' + es(f.ekle || 'Satır ekle') + '</button></div>'; }
         if (f.tur === 'gizli') { var x = gz[f.anahtar];
-          return bas + '<div style="font-size:.72rem;margin-top:.45rem">' + (x ? '<span class="mz-rozet yesil" style="margin:0">Kayıtlı · sonu …' + es(String(x).slice(-4)) + '</span> <button type="button" class="mz-ac-btn" data-gsil="' + es(f.anahtar) + '" style="color:#f87171">Kaldır</button>' : '<span class="mz-rozet turuncu" style="margin:0">Girilmemiş</span>') + '</div>' +
+          return bas + '<div style="font-size:.72rem;margin-top:.45rem">' + (x ? '<span class="mz-rozet yesil" style="margin:0">Kayıtlı · sonu …' + es(String(x).slice(-4)) + '</span> <button type="button" class="mz-ac-btn" data-gsil="' + es(f.anahtar) + '" style="color:var(--mz-kirmizi)">Kaldır</button>' : '<span class="mz-rozet turuncu" style="margin:0">Girilmemiş</span>') + '</div>' +
             '<input type="password" id="' + id + '" autocomplete="off" placeholder="' + (x ? 'Değiştirmek için yeni değeri yazın' : 'Değeri yazın') + '"></div>'; }
         return bas + '<input type="text" id="' + id + '" maxlength="1000" value="' + es(v == null ? '' : v) + '"' + (f.varsayilan ? ' placeholder="' + es(f.varsayilan) + '"' : '') + '></div>';
       };
       g.innerHTML = tn.bolumler.map(function(b){ return (b.baslik ? '<div class="mz-baslik">' + es(b.baslik) + '</div>' : '') + (b.alanlar || []).map(function(f){ return '<div class="mz-kutu">' + alan(f) + '</div>'; }).join(''); }).join('') +
         '<button class="mz-btn" id="mzOzKaydet">Kaydet</button><button class="mz-btn ikinci" id="mzOzSifirla">Varsayılana dön</button>' + (TEST ? '<button class="mz-btn ikinci" id="mzOzKok">Bu ayarları köke de uygula</button>' : '') + '<p style="text-align:center;font-size:.66rem;color:var(--mu);margin:.6rem 0 0">' + (TEST ? 'Test paneli: yalnızca test sürümünü etkiler.' : 'Kaydedince uygulamada hemen geçerli olur.') + '</p>' +
         '<div class="mz-baslik">Değişiklik geçmişi</div>' + (function(){ var l = Object.values(gecmis).sort(function(x, y){ return (y.t || 0) - (x.t || 0); });
-          return l.length ? '<div class="mz-kutu" style="padding:.3rem .8rem">' + l.map(function(x){ return '<div style="font-size:.72rem;padding:.4rem 0;border-bottom:1px solid var(--br)"><b>' + tarih(x.t) + '</b>' + (x.kim ? ' · ' + es(x.kim) : '') + (x.sifirla ? ' · <span style="color:#fbbf24">varsayılana döndü</span>' : '') +
+          return l.length ? '<div class="mz-kutu" style="padding:.3rem .8rem">' + l.map(function(x){ return '<div style="font-size:.72rem;padding:.4rem 0;border-bottom:1px solid var(--br)"><b>' + tarih(x.t) + '</b>' + (x.kim ? ' · ' + es(x.kim) : '') + (x.sifirla ? ' · <span style="color:var(--mz-sari)">varsayılana döndü</span>' : '') +
             Object.keys(x.degisen || {}).map(function(k){ var d2 = x.degisen[k]; return '<div style="color:var(--mu)">' + es(adOf[k] || k) + ': ' + (d2 === 'gizli' ? 'değiştirildi' : es(gYaz(d2[0])) + ' → ' + es(gYaz(d2[1]))) + '</div>'; }).join('') + '</div>'; }).join('') + '</div>' : '<div class="mz-bos">Henüz değişiklik yok.</div>'; })();
       g.onclick = function(ev){
         var t = ev.target, ek = t.getAttribute && t.getAttribute('data-lekle');
