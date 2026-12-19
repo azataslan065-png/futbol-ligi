@@ -463,12 +463,14 @@
   }
 
   // ── Bildirim: uygulama içinde (oyunlar) ve telefona (Uygulama Merkezi), hemen ya da zamanlı
+  // Kendi telefon bildirim sistemi (Firebase Cloud Messaging + aktarıcı) olan oyunlar: Uygulama Merkezi gerekmez
+  var YEREL_PUSH = { 'saha-futbol': true };
   function bildirimCiz(g, a){
-    var s = V.surum[a.k], umId = s && s.umId, oyun = a.tur === 'oyun', tel = !!(umId && V.umSahip);
+    var s = V.surum[a.k], umId = s && s.umId, oyun = a.tur === 'oyun', yerel = YEREL_PUSH[a.k] === true, tel = yerel || !!(umId && V.umSahip);
     g.innerHTML = '<div class="mz-kutu"><b>Yeni bildirim</b>' +
       '<input type="text" id="mzBlBaslik" maxlength="80" placeholder="Başlık"><textarea id="mzBlMetin" maxlength="500" placeholder="Metin"></textarea>' +
       (oyun ? '<div class="mz-sat" style="margin-top:.6rem"><div><b style="font-size:.8rem">Uygulama içinde</b><small>Oyuncu uygulamayı açınca bir kez görür (7 gün boyunca).</small></div><label class="mz-anah"><input type="checkbox" id="mzBlIc" checked><span></span></label></div>' : '') +
-      '<div class="mz-sat" style="margin-top:.6rem"><div><b style="font-size:.8rem">Telefona bildirim</b><small>' + (!umId ? 'Uygulama, Uygulama Merkezi\'nde olmadığı için kullanılamaz.' : !V.umSahip ? 'Uygulama Merkezi sahibi hesabıyla girilmeli.' :
+      '<div class="mz-sat" style="margin-top:.6rem"><div><b style="font-size:.8rem">Telefona bildirim</b><small>' + (yerel ? 'Oyunun kendi bildirim sistemiyle, oyunu kurmuş herkesin telefonuna gider' + (TEST ? ' (test panelinde test sürümüne)' : '') + '. Birkaç dakika içinde ulaşır.' : !umId ? 'Uygulama, Uygulama Merkezi\'nde olmadığı için kullanılamaz.' : !V.umSahip ? 'Uygulama Merkezi sahibi hesabıyla girilmeli.' :
         'Uygulama Merkezi üzerinden, bu uygulamayı indirmiş kişilere gider' + (TEST ? ' (test panelinde yalnızca test kullanıcılarına)' : '') + '.') + '</small></div><label class="mz-anah"><input type="checkbox" id="mzBlTel"' + (tel ? (oyun ? '' : ' checked') : ' disabled') + '><span></span></label></div>' +
       '<div class="mz-iki"><div><label>Gönderim zamanı (boşsa hemen)</label><input type="datetime-local" id="mzBlZaman"></div><div></div></div>' +
       '<button class="mz-btn" id="mzBlGonder" style="margin-top:.6rem">Gönder</button></div>' +
@@ -480,14 +482,15 @@
       if (!b) return bildir('Başlık yaz'); if (!ic && !tl) return bildir('En az bir yol seç');
       if (z < Date.now() - 60000) return bildir('Zaman geçmişte olamaz');
       var isler = [], t = Date.now();
-      if (ic) isler.push(R(ON + 'uygulamaBildirim/' + a.k).push({ baslik: b, metin: m, zaman: z, telefon: !!tl, t: t }));
-      if (tl) isler.push(R('um/pushQueue').push({ title: b, body: m, link: GH + 'uygulama-merkezi/#/app/' + encodeURIComponent(umId), hedef: TEST ? 'test' : 'hepsi', uygulama: umId, zaman: z, kaynak: 'merkez', durum: 'bekliyor', t: t }));
+      // yerel bildirimli oyunlarda telefona giden bildirim de bu kayıttan gönderilir (oyunun aktarıcısı okur); yalnız telefona ise uygulama içinde gösterilmez
+      if (ic || (tl && yerel)) isler.push(R(ON + 'uygulamaBildirim/' + a.k).push(Object.assign({ baslik: b, metin: m, zaman: z, telefon: !!tl, t: t }, ic ? {} : { icte: false })));
+      if (tl && umId && !yerel) isler.push(R('um/pushQueue').push({ title: b, body: m, link: GH + 'uygulama-merkezi/#/app/' + encodeURIComponent(umId), hedef: TEST ? 'test' : 'hepsi', uygulama: umId, zaman: z, kaynak: 'merkez', durum: 'bekliyor', t: t }));
       $('mzBlGonder').disabled = true;
       Promise.all(isler).then(function(){ bildir(z > Date.now() + 60000 ? 'Bildirim ' + tarih(z) + ' için planlandı' : 'Bildirim gönderildi'); bildirimCiz(g, a); }, function(e){ $('mzBlGonder').disabled = false; bildir('Gönderilemedi: ' + hata(e)); });
     };
     Promise.all([oyun ? once(ON + 'uygulamaBildirim/' + a.k) : Promise.resolve(null), tel ? once('um/pushQueue') : Promise.resolve(null)]).then(function(r){
       var l = [];
-      Object.entries(r[0] || {}).forEach(function(e){ l.push({ yol: ON + 'uygulamaBildirim/' + a.k + '/' + e[0], tur: 'Uygulama içi', baslik: e[1].baslik, metin: e[1].metin, zaman: e[1].zaman, durum: e[1].zaman > Date.now() ? 'planlı' : 'yayında' }); });
+      Object.entries(r[0] || {}).forEach(function(e){ l.push({ yol: ON + 'uygulamaBildirim/' + a.k + '/' + e[0], tur: e[1].icte === false ? 'Telefon' : e[1].telefon && yerel ? 'Uygulama içi + telefon' : 'Uygulama içi', baslik: e[1].baslik, metin: e[1].metin, zaman: e[1].zaman, durum: e[1].zaman > Date.now() ? 'planlı' : 'yayında' }); });
       Object.entries(r[1] || {}).forEach(function(e){ var x = e[1]; if (!x || x.uygulama !== umId) return;
         l.push({ yol: x.durum === 'bekliyor' ? 'um/pushQueue/' + e[0] : null, tur: 'Telefon', baslik: x.title, metin: x.body, zaman: x.zaman || x.t,
           durum: x.durum === 'gonderildi' ? (x.gonderilen || 0) + '/' + (x.hedef_sayisi || 0) + ' gönderildi' : x.durum === 'hata' ? 'hata' : x.durum === 'isleniyor' ? 'gönderiliyor' : (x.zaman > Date.now() ? 'planlı' : 'sırada') }); });

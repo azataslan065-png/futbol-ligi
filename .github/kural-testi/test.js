@@ -298,6 +298,10 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   await bek('YT: test oyun ayarı oturumsuz okunur', true, () => get(ref(env.unauthenticatedContext().database(), 'test/uygulamaOzel/hayal-motoru')));
   // (2026-12-19) liste alanları (müzik, LED medyası): test ayarlarında nesne/dizi değer kabul edilir
   await bek('YT: test oyun ayarına liste yazılır', true, () => set(ref(admin, 'test/uygulamaOzel/saha-futbol'), { muzikler: [{ ad: 'A', dosya: 'https://x/a.mp3', yer: 'menu', acik: true }], t: 1 }));
+  await bek('YT: kök oyun ayarına liste yazılır', true, () => set(ref(admin, 'uygulamaOzel/saha-futbol'), { muzikler: [{ ad: 'A', dosya: 'https://x/a.mp3', yer: 'menu', acik: true }], t: 1 }));
+  await bek('YT: oyuncu kök liste ayarı yazamaz', false, () => set(ref(ali, 'uygulamaOzel/saha-futbol/muzikler'), [{ ad: 'x' }]));
+  await bek('BL: telefona özel bildirim (uygulama içinde gösterilmez)', true, () => set(ref(admin, 'test/uygulamaBildirim/saha-futbol/b3'), { baslik: 'Maç günü', metin: 'Hadi', zaman: 1, telefon: true, icte: false, t: 1 }));
+  await bek('BL: icte metin olamaz', false, () => set(ref(admin, 'test/uygulamaBildirim/saha-futbol/b4'), { baslik: 'x', zaman: 1, icte: 'hayir', t: 1 }));
   await bek('YT: oyuncu test liste ayarı yazamaz', false, () => set(ref(ali, 'test/uygulamaOzel/saha-futbol/muzikler'), [{ ad: 'x' }]));
   await bek('YT: yönetici ayar geçmişi yazar', true, () => set(ref(admin, 'uygulamaOzelGecmis/haykir/x1'), { t: 1, degisen: { canSayisi: [3, 5] } }));
   await bek('YT: oyuncu ayar geçmişini okuyamaz', false, () => get(ref(ali, 'uygulamaOzelGecmis/haykir')));
