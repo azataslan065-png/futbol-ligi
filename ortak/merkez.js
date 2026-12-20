@@ -569,7 +569,7 @@
      tur: anahtar (açık/kapalı) · sayi (min, max, adim) · metin · uzunMetin · secim · renk · gizli (yalnızca girişli oyuncu okur)
           · liste (satır ekle/sil; "alt": her satırın alanları [{anahtar, ad, tur: metin|sayi|renk|secim|anahtar|medya, min, max, secenekler, varsayilan}],
             "ekle": düğme yazısı, "en_cok": satır sınırı). Değer nesne dizisi olarak kaydedilir (ör. takımlar, sponsorlar).
-            Liste alt alanı tur:"muzik": MP3/OGG/WAV yüklenir (adres kaydedilir).
+            Liste alt alanı tur:"muzik": her biçim; oyunun çalamadığı biçim tarayıcıda WAV'a çevrilip yüklenir (adres kaydedilir).
      Değerler: uygulamaOzel/<uygulama> · gizliler: uygulamaGizli/<uygulama>/<anahtar>. Oyunda: Baglanti.ayar() / Baglanti.gizli(). */
   /* medya alanı (yonetim.json liste alt alanı tur:"medya"): fotoğraf en çok 1024 px JPG olarak, video tarayıcıda kare şeridine
      (en çok 12 sn, 8 kare/sn, 256 px genişlik, 12 sütunluk JPG ızgara) çevrilerek yüklenir; oyun adresin sonundaki
@@ -580,10 +580,58 @@
     return '<div class="mz-monizle" style="display:flex;align-items:center;gap:.4rem;font-size:.66rem;color:var(--mu)"><img src="' + es(v.split('#')[0]) + '" style="height:40px;max-width:160px;object-fit:' + (vid ? 'cover' : 'contain') + ';object-position:0 0;border-radius:6px;background:#000"' +
       (vid ? ' title="video"' : '') + '><span>' + (vid ? 'Video · ' + ((/kare=(\d+)/.exec(v) || [])[1] || '?') + ' kare' : 'Fotoğraf') + '</span></div>';
   }
-  /* müzik alanı (tur:"muzik", 2026-12-19): MP3/OGG/WAV dosyası olduğu gibi yüklenir; önizlemede çalınabilir */
+  /* müzik alanı (tur:"muzik"): önizlemede çalınabilir; yükleme muzikHazirla ile (her biçim) */
   function muzikOnizle(v){
     v = String(v || ''); if (!v) return '<div class="mz-muzon" style="font-size:.66rem;color:var(--mu)">Müzik yok</div>';
     return '<div class="mz-muzon"><audio controls preload="none" src="' + es(v) + '" style="height:32px;max-width:100%"></audio></div>';
+  }
+  /* (2026-12-20) Müzik her biçimde eklenebilir. Oyun (Godot) yalnız MP3, Ogg Vorbis ve 16 bit PCM WAV çalar: dosya baytlarından
+     tanınır (uzantıya ve telefonun bildirdiği türe güvenilmez — Android .ogg için "application/ogg" verip kapıda reddediliyordu).
+     Çalınabilen biçim olduğu gibi, doğru türle yüklenir; öteki her şey (m4a/AAC, Opus/WhatsApp sesi, FLAC, WMA, AMR, videodaki ses,
+     24/32 bit WAV…) tarayıcıda çözülüp 24 kHz tek kanallı WAV'a çevrilir. Tarayıcının açamadığı dosyada açık hata verilir. */
+  function muzikHazirla(f, yaz){
+    var EN_COK = 45 * 1048576;
+    return f.slice(0, 65536).arrayBuffer().then(function(ab){
+      var b = new Uint8Array(ab), asc = function(i, n){ var s = ''; for (var j = i; j < i + n && j < b.length; j++) s += String.fromCharCode(b[j]); return s; };
+      var icinde = function(m){ return asc(0, b.length).indexOf(m) >= 0; };
+      var tur = '';
+      if (asc(0, 3) === 'ID3' || (b[0] === 0xFF && (b[1] & 0xE0) === 0xE0 && (b[1] & 0x06) !== 0)) tur = 'mp3';
+      else if (asc(0, 4) === 'OggS' && icinde('vorbis') && !icinde('OpusHead')) tur = 'ogg';
+      else if (asc(0, 4) === 'RIFF' && asc(8, 4) === 'WAVE') {
+        var i = 12; while (i + 8 <= b.length && asc(i, 4) !== 'fmt ') i += 8 + (b[i + 4] | b[i + 5] << 8 | b[i + 6] << 16 | b[i + 7] << 24);
+        if (asc(i, 4) === 'fmt ' && (b[i + 8] | b[i + 9] << 8) === 1 && (b[i + 22] | b[i + 23] << 8) === 16) tur = 'wav';
+      }
+      var TUR = { mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav' };
+      if (tur && f.size <= EN_COK) return { blob: f, uz: tur, tur: TUR[tur], cevrildi: '' };
+      return muzikCevir(f, yaz).then(function(w){
+        if (w.size > EN_COK) throw new Error('parça çok uzun (en çok yaklaşık 15 dakika)');
+        return { blob: w, uz: 'wav', tur: 'audio/wav', cevrildi: 'oyunun çalabileceği biçime çevrildi' };
+      });
+    });
+  }
+  function muzikCevir(f, yaz){
+    yaz('Oyunun çalabileceği biçime çevriliyor…');
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || !window.OfflineAudioContext) return Promise.reject(new Error('bu tarayıcı sesi çeviremiyor'));
+    var ctx = new AC();
+    return f.arrayBuffer().then(function(ab){
+      return new Promise(function(coz, red){ var p = ctx.decodeAudioData(ab, coz, function(){ red(new Error('bu dosyadaki ses açılamadı (bozuk ya da desteklenmeyen biçim)')); }); if (p && p.then) p.then(coz, function(){ red(new Error('bu dosyadaki ses açılamadı (bozuk ya da desteklenmeyen biçim)')); }); });
+    }).then(function(src){
+      try { ctx.close(); } catch (e) {}
+      var HZ = 24000, n = Math.ceil(src.duration * HZ);
+      if (!n) throw new Error('dosyada ses yok');
+      var oc = new OfflineAudioContext(1, n, HZ), k = oc.createBufferSource(); k.buffer = src; k.connect(oc.destination); k.start(0);
+      return oc.startRendering();
+    }).then(function(r){
+      var v = r.getChannelData(0), n = v.length, ust = 0;
+      for (var i = 0; i < n; i += 7) { var a = Math.abs(v[i]); if (a > ust) ust = a; }
+      var kz = ust > 1 ? 0.98 / ust : 1;                       // kırpılmasın
+      var buf = new ArrayBuffer(44 + n * 2), d = new DataView(buf), y = function(o, s){ for (var j = 0; j < s.length; j++) d.setUint8(o + j, s.charCodeAt(j)); };
+      y(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); y(8, 'WAVE'); y(12, 'fmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+      d.setUint32(24, 24000, true); d.setUint32(28, 48000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); y(36, 'data'); d.setUint32(40, n * 2, true);
+      for (var i2 = 0, o = 44; i2 < n; i2++, o += 2) { var x = Math.max(-1, Math.min(1, v[i2] * kz)); d.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7FFF, true); }
+      return new Blob([buf], { type: 'audio/wav' });
+    });
   }
   function medyaHazirla(dosya, yaz){
     var tuval = function(w, h){ var c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -652,7 +700,7 @@
             else if (a.tur === 'secim') ic = '<select class="mz-ara" data-a="' + es(a.anahtar) + '">' + (a.secenekler || []).map(function(o){ o = Array.isArray(o) ? o : [o, o]; return '<option value="' + es(o[0]) + '"' + (String(o[0]) === String(v) ? ' selected' : '') + '>' + es(o[1]) + '</option>'; }).join('') + '</select>';
             else if (a.tur === 'anahtar') ic = '<label class="mz-anah" style="margin-top:.2rem"><input type="checkbox" data-a="' + es(a.anahtar) + '"' + (v ? ' checked' : '') + '><span></span></label>';
             else if (a.tur === 'muzik') ic = '<input type="hidden" data-a="' + es(a.anahtar) + '" value="' + es(v == null ? '' : v) + '">' + muzikOnizle(v) +
-              '<input type="file" accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/x-wav,.mp3,.ogg,.wav" data-muzik="1" style="margin-top:.35rem;font-size:.7rem;max-width:100%"><small data-mdurum style="display:block;color:var(--mu);font-size:.64rem"></small>';
+              '<input type="file" accept="audio/*,video/*,.mp3,.ogg,.oga,.opus,.wav,.m4a,.aac,.flac,.wma,.amr,.3gp,.mp4,.webm,.mkv" data-muzik="1" style="margin-top:.35rem;font-size:.7rem;max-width:100%"><small data-mdurum style="display:block;color:var(--mu);font-size:.64rem"></small>';
             else if (a.tur === 'medya') ic = '<input type="hidden" data-a="' + es(a.anahtar) + '" value="' + es(v == null ? '' : v) + '">' + medyaOnizle(v) +
               '<input type="file" accept="image/*,video/*" data-medya="1" style="margin-top:.35rem;font-size:.7rem;max-width:100%"><small data-mdurum style="display:block;color:var(--mu);font-size:.64rem"></small>';
             else ic = '<input type="text"' + (a.tur === 'sayi' ? ' inputmode="decimal"' : '') + ' data-a="' + es(a.anahtar) + '" maxlength="200" value="' + es(v == null ? '' : v) + '" placeholder="' + es(a.tur === 'sayi' ? (a.min != null ? a.min : '') + (a.max != null ? ' – ' + a.max : '') : (a.ipucu || '')) + '">';
@@ -688,17 +736,17 @@
       };
       g.onchange = function(ev){
         var t = ev.target;
-        if (t.getAttribute && t.getAttribute('data-muzik') && t.files && t.files[0]) {    // (2026-12-19) müzik dosyası: olduğu gibi yüklenir
+        if (t.getAttribute && t.getAttribute('data-muzik') && t.files && t.files[0]) {    // (2026-12-20) müzik dosyası: her biçim kabul edilir
           var kutuM = t.parentNode, gizliM = kutuM.querySelector('input[type=hidden]'), durumM = kutuM.querySelector('[data-mdurum]'), f = t.files[0];
           var yazM = function(m){ if (durumM) durumM.textContent = m; };
-          var uz = ((f.name || '').split('.').pop() || '').toLowerCase();
-          if (['mp3', 'ogg', 'wav'].indexOf(uz) < 0) { yazM('Olmadı: yalnız MP3, OGG ya da WAV (telefondaki oyun m4a/webm çalamaz).'); t.value = ''; return; }
-          if (f.size > 12 * 1048576) { yazM('Olmadı: dosya en çok 12 MB olabilir.'); t.value = ''; return; }
           if (!window.SahaMedya) { yazM('Olmadı: medya kapısı yok'); return; }
-          yazM('Yükleniyor…');
-          SahaMedya.yukle(f, a.k + '/muzik/' + Date.now() + '.' + uz, f.type || (uz === 'mp3' ? 'audio/mpeg' : 'audio/' + uz), function(l, t){ if (t) yazM('Yükleniyor… %' + Math.round(l / t * 100)); }).then(function(url){
-            gizliM.value = String(url); var on = kutuM.querySelector('.mz-muzon'); if (on) on.outerHTML = muzikOnizle(String(url));
-            yazM('Yüklendi. Kaydet\'e basınca geçerli olur.'); t.value = '';
+          yazM('Dosya inceleniyor…');
+          muzikHazirla(f, yazM).then(function(r){
+            yazM('Yükleniyor…');
+            return SahaMedya.yukle(r.blob, a.k + '/muzik/' + Date.now() + '.' + r.uz, r.tur, function(l, tt){ if (tt) yazM('Yükleniyor… %' + Math.round(l / tt * 100)); }).then(function(url){
+              gizliM.value = String(url); var on = kutuM.querySelector('.mz-muzon'); if (on) on.outerHTML = muzikOnizle(String(url));
+              yazM('Yüklendi' + (r.cevrildi ? ' (' + r.cevrildi + ')' : '') + '. Kaydet\'e basınca geçerli olur.'); t.value = '';
+            });
           }).catch(function(e){ yazM('Olmadı: ' + (e && e.message || e)); t.value = ''; });
           return;
         }
@@ -737,12 +785,15 @@
           var e = g.querySelector('#mzO_' + f.anahtar); if (!e || !/^[A-Za-z0-9_]{1,40}$/.test(f.anahtar)) return;
           if (f.tur === 'liste') { var dizi = [];
             e.querySelectorAll('.mz-lsat').forEach(function(sat, si){ var o = {}, dolu = false;
+              // (2026-12-20) tamamen boş bırakılmış satır kaydı engellemez, atlanır (önce bir boş satır bütün ayarları kaydettirmiyordu)
+              var bos = !(f.alt || []).some(function(a){ if (a.tur === 'anahtar' || a.tur === 'renk' || a.tur === 'secim') return false; var ie0 = sat.querySelector('[data-a="' + a.anahtar + '"]'); return ie0 && String(ie0.value || '').trim(); });
+              if (bos) return;
               (f.alt || []).forEach(function(a){ var ie = sat.querySelector('[data-a="' + a.anahtar + '"]'); if (!ie || hataVar) return;
                 if (a.tur === 'anahtar') { o[a.anahtar] = ie.checked; return; }
-                var t2 = String(ie.value || '').trim(); if (!t2) { if (a.zorunlu) hataVar = (f.ad || f.anahtar) + ' · ' + (si + 1) + '. satır: ' + (a.ad || a.anahtar) + ' boş olamaz'; return; }
+                var t2 = String(ie.value || '').trim(); if (!t2) { if (a.zorunlu) hataVar = (f.ad || f.anahtar) + ' · ' + (si + 1) + '. satır: ' + (a.ad || a.anahtar) + (a.tur === 'muzik' || a.tur === 'medya' ? ' yüklenmedi (dosyayı seç, yüklenmesini bekle ya da satırı sil)' : ' boş olamaz'); return; }
                 if (a.tur === 'sayi') { var n2 = Number(t2.replace(',', '.'));
                   if (!isFinite(n2) || (a.min != null && n2 < a.min) || (a.max != null && n2 > a.max)) { hataVar = (f.ad || f.anahtar) + ' · ' + (si + 1) + '. satır: ' + (a.ad || a.anahtar) + ' ' + (a.min != null ? a.min : '') + '–' + (a.max != null ? a.max : '') + ' olmalı'; return; }
-                  o[a.anahtar] = n2; } else o[a.anahtar] = t2.slice(0, 200);
+                  o[a.anahtar] = n2; } else o[a.anahtar] = t2.slice(0, (a.tur === 'medya' || a.tur === 'muzik' || a.tur === 'metin') ? 1000 : 200);
                 if (a.tur !== 'renk' && a.tur !== 'secim') dolu = true; });
               if (dolu) dizi.push(o); });
             if (dizi.length) yeni[f.anahtar] = dizi.slice(0, f.en_cok || 60);
