@@ -302,6 +302,10 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   await bek('YT: oyuncu kök liste ayarı yazamaz', false, () => set(ref(ali, 'uygulamaOzel/saha-futbol/muzikler'), [{ ad: 'x' }]));
   await bek('BL: telefona özel bildirim (uygulama içinde gösterilmez)', true, () => set(ref(admin, 'test/uygulamaBildirim/saha-futbol/b3'), { baslik: 'Maç günü', metin: 'Hadi', zaman: 1, telefon: true, icte: false, t: 1 }));
   await bek('BL: icte metin olamaz', false, () => set(ref(admin, 'test/uygulamaBildirim/saha-futbol/b4'), { baslik: 'x', zaman: 1, icte: 'hayir', t: 1 }));
+  await bek('OA: oyuncu kendi oyun anahtarını yazar', true, () => set(ref(ali, 'oyunAnahtar/UA/saha-futbol'), 'abcdefghijklmnopqrstuvwxyz123456'));
+  await bek('OA: oyuncu kendi anahtarını okur', true, () => get(ref(ali, 'oyunAnahtar/UA/saha-futbol')));
+  await bek('OA: başkasının anahtarı okunamaz', false, () => get(ref(veli, 'oyunAnahtar/UA/saha-futbol')));
+  await bek('OA: başkasının anahtarı yazılamaz', false, () => set(ref(veli, 'oyunAnahtar/UA/saha-futbol'), 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'));
   await bek('GD: Google dönüşü kökte bırakılır', true, () => set(ref(ali, 'googleDonus/abcdefghijklmnopqrstuvwxyz123456'), { t: 'x', h: '', m: 'giris', z: 1 }));
   await bek('GD: kısa kodla yazılamaz', false, () => set(ref(ali, 'googleDonus/kisa'), { t: 'x', h: '', m: 'giris', z: 1 }));
   await bek('GD: Google dönüşü silinir', true, () => set(ref(ali, 'googleDonus/abcdefghijklmnopqrstuvwxyz123456'), null));
