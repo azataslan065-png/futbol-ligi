@@ -339,6 +339,36 @@ const { ref, set, update, get, remove, runTransaction, serverTimestamp, incremen
   await bek('EV: bilinmeyen anahtar reddedilir', false, () => set(ref(acik, EV + '/kayit/x_abc'), { u: 1, v: '{}' }));
   await bek('EV: geçersiz adres reddedilir', false, () => set(ref(acik, 'envanter/kisa/kayit/e_abc123'), { u: 1, v: '{}' }));
   await bek('EV: test adresine yazılır', true, () => set(ref(acik, 'envanter_test/0123456789abcdef0123456789abcdef/kayit/e_abc123'), { u: 1, v: '{}' }));
+  // ÇİZİM ATÖLYESİ (2026-12-26): hesaba yedek ve arkadaş galerisi
+  for (const CZ of ['cizim', 'cizim_test']) {
+    const gn = Math.floor((Date.now() + 10800000) / 86400000), KD = 'abcde23456', kay = { id: 'c1', ad: 'Ev', t: 1, w: 10, h: 10, k: '', n: 1, b: 5 }, rs = (o) => Object.assign({ ad: 'Ali', k: 'data:image/jpeg;base64,AAAA', g: gn, t: serverTimestamp() }, o || {});
+    await bek(CZ + ': yedek kendi dalına yazılır', true, () => update(ref(ali, CZ + '/yedek/UA'), { 'liste/s00': kay, 'veri/s00': { p0: 'x' } }));
+    await bek(CZ + ': yedeği sahibi okur', true, () => get(ref(ali, CZ + '/yedek/UA/liste')));
+    await bek(CZ + ': yedeği başkası okuyamaz', false, () => get(ref(veli, CZ + '/yedek/UA/liste')));
+    await bek(CZ + ': başkasının yedeğine yazılamaz', false, () => set(ref(veli, CZ + '/yedek/UA/veri/s00'), { p0: 'y' }));
+    await bek(CZ + ': misafir yedekleyemez', false, () => set(ref(anon, CZ + '/yedek/ANON1/veri/s00'), { p0: 'y' }));
+    await bek(CZ + ': geçersiz yer reddedilir', false, () => set(ref(ali, CZ + '/yedek/UA/veri/s99'), { p0: 'y' }));
+    await bek(CZ + ': büyük parça reddedilir', false, () => set(ref(ali, CZ + '/yedek/UA/veri/s01'), { p0: 'y'.repeat(1000001) }));
+    await bek(CZ + ': yedek silinir', true, () => update(ref(ali, CZ + '/yedek/UA'), { 'liste/s00': null, 'veri/s00': null }));
+    await bek(CZ + ': kurulmamış galeriye çizim konmaz', false, () => set(ref(ali, CZ + '/galeri/' + KD + '/resim/' + gn + '/UA'), rs()));
+    await bek(CZ + ': misafir galeri kuramaz', false, () => set(ref(anon, CZ + '/galeri/' + KD + '/bilgi'), { ad: 'G', uid: 'ANON1', t: serverTimestamp() }));
+    await bek(CZ + ': galeri kurulur', true, () => set(ref(ali, CZ + '/galeri/' + KD + '/bilgi'), { ad: 'G', uid: 'UA', t: serverTimestamp() }));
+    await bek(CZ + ': galeri başkasınca ele geçirilemez', false, () => set(ref(veli, CZ + '/galeri/' + KD + '/bilgi'), { ad: 'H', uid: 'UV', t: serverTimestamp() }));
+    await bek(CZ + ': üyelik yazılır', true, () => set(ref(veli, CZ + '/uye/UV/' + KD), 'G'));
+    await bek(CZ + ': çizim paylaşılır', true, () => set(ref(veli, CZ + '/galeri/' + KD + '/resim/' + gn + '/UV'), rs()));
+    await bek(CZ + ': eski güne çizim konmaz', false, () => set(ref(veli, CZ + '/galeri/' + KD + '/resim/' + (gn - 3) + '/UV'), rs({ g: gn - 3 })));
+    await bek(CZ + ': gün anahtarı uyuşmalı', false, () => set(ref(veli, CZ + '/galeri/' + KD + '/resim/' + (gn - 1) + '/UV'), rs()));
+    await bek(CZ + ': başkası adına paylaşılamaz', false, () => set(ref(kotu, CZ + '/galeri/' + KD + '/resim/' + gn + '/UV'), rs()));
+    await bek(CZ + ': resim olmayan veri reddedilir', false, () => set(ref(ali, CZ + '/galeri/' + KD + '/resim/' + gn + '/UA'), rs({ k: 'javascript:1' })));
+    await bek(CZ + ': kodu bilen günü okur', true, () => get(ref(ali, CZ + '/galeri/' + KD + '/resim/' + gn)));
+    await bek(CZ + ': galeriler listelenemez', false, () => get(ref(ali, CZ + '/galeri')));
+    await bek(CZ + ': misafir galeriyi okuyamaz', false, () => get(ref(anon, CZ + '/galeri/' + KD + '/resim/' + gn)));
+    await bek(CZ + ': beğeni', true, () => set(ref(ali, CZ + '/galeri/' + KD + '/begeni/' + gn + '/UV/UA'), true));
+    await bek(CZ + ': başkası adına beğeni olmaz', false, () => set(ref(ali, CZ + '/galeri/' + KD + '/begeni/' + gn + '/UV/UX'), true));
+    await bek(CZ + ': beğeni geri alınır', true, () => remove(ref(ali, CZ + '/galeri/' + KD + '/begeni/' + gn + '/UV/UA')));
+    await bek(CZ + ': yabancı çizimi silemez', false, () => remove(ref(kotu, CZ + '/galeri/' + KD + '/resim/' + gn + '/UV')));
+    await bek(CZ + ': kurucu çizimi kaldırır', true, () => remove(ref(ali, CZ + '/galeri/' + KD + '/resim/' + gn + '/UV')));
+  }
   // PARA KANITI (2026-11-30-G): para yalnızca geçerli kanıtla artar
   await env.withSecurityRulesDisabled(async (c) => { const db = c.database();
     await set(ref(db, 'test/kimlik/UC'), { p: 'v_can' }); await set(ref(db, 'test/userProfiles/v_can'), { name: 'Can', authUid: 'UC', authEposta: 'can@saha-lig.app' });
