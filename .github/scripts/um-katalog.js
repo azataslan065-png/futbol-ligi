@@ -29,24 +29,29 @@ const db = admin.database();
     const yaz = process.env.ISLEM === 'aciklama', H = JSON.parse(fs.readFileSync(process.env.ACIKLAMA, 'utf8')).uygulamalar, AL = ['short', 'description', 'features', 'whatsNew'];
     const sade = (v) => String(v || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]/g, '');
     const bul = (x) => H[x.id] || Object.values(H).find((h) => (h.paket && h.paket === x.paket) || sade(h.ad) === sade(x.name));
+    // Dolu metinler korunur: yalnızca boş alanlar ve "zorla" (yer tutucu) alanları yazılır; metne karışmış [span_9](start_span) kodları ve görünmez harfler silinir
+    const bos = (v) => !v || (Array.isArray(v) ? !v.length : !String(v).trim());
+    const tem = (v) => typeof v === 'string' ? v.replace(/\[span_\d+\]\((start|end)_span\)/g, '').replace(/[\u200b\u2060\ufeff]/g, '').trim() : Array.isArray(v) ? v.map(tem) : v;
     const is = [], yok = [];
     for (const dal of ['catalog/apps', 'ozel']) {
       const v = (await db.ref('um/' + dal).once('value')).val() || {};
-      for (const k of Object.keys(v)) { const x = v[k]; if (!x || !x.id) continue; const h = bul(x); if (h) is.push({ yol: `um/${dal}/${k}`, x, h }); else yok.push(x.id); }
+      for (const k of Object.keys(v)) {
+        const x = v[k]; if (!x || !x.id) continue; const h = bul(x) || {}; if (!h.ad) yok.push(x.id);
+        const d = {}; AL.forEach((f) => { const y = h[f] && (bos(x[f]) || (h.zorla || []).includes(f)) ? h[f] : tem(x[f]); if (y !== undefined && JSON.stringify(y) !== JSON.stringify(x[f])) d[f] = y; });
+        console.log(yaz ? 'YAZ' : 'DENEME', `${dal}/${k}`, x.id, 'surum', x.version, '|', Object.keys(d).map((f) => f + (h[f] && d[f] === h[f] ? ' (dolduruldu)' : ` (temizlendi ${JSON.stringify(x[f]).length} -> ${JSON.stringify(d[f]).length})`)).join(', ') || 'degismez');
+        if (Object.keys(d).length) is.push({ yol: `um/${dal}/${k}`, x, d });
+      }
     }
-    for (const { yol, x, h } of is) console.log(yaz ? 'YAZILACAK' : 'DENEME', yol, x.id, '| sürüm', x.version, x.bekleyen ? '| bekleyen güncelleme var' : '', '| değişen:', AL.filter((f) => JSON.stringify(x[f] || '') !== JSON.stringify(h[f])).map((f) => `${f} (${Array.isArray(x[f]) ? x[f].length + ' madde' : String(x[f] || '').length + ' harf'} → ${Array.isArray(h[f]) ? h[f].length + ' madde' : h[f].length + ' harf'})`).join(', ') || 'yok');
     console.log('METNI YOK:', yok.join(', ') || '-');
-    const g = (await db.ref('um/gapps').once('value')).val() || {}; console.log('GELISTIRICI UYGULAMASI:', Object.values(g).reduce((t, y) => t + Object.keys(y || {}).length, 0));
-    if (yaz) {
-      const ts = Date.now(), yd = {}; is.forEach(({ x }) => { yd[x.id] = {}; AL.forEach((f) => { yd[x.id][f] = x[f] === undefined ? '' : x[f]; }); });
+    if (yaz && is.length) {
+      const ts = Date.now(), yd = {}; is.forEach(({ x, d }) => { yd[x.id] = {}; Object.keys(d).forEach((f) => { yd[x.id][f] = x[f] === undefined ? '' : x[f]; }); });
       await db.ref('um/yedek/aciklama/' + ts).set(yd); console.log('YEDEK um/yedek/aciklama/' + ts);
-      for (const { yol, x, h } of is) {
+      for (const { yol, x, d } of is) {
         // aynı sırada hâlâ aynı uygulama mı? (o arada yayın yapılmışsa yanlış uygulamaya yazılmaz)
-        if ((await db.ref(yol + '/id').once('value')).val() !== x.id) { console.log('ATLANDI (katalog değişti)', x.id); continue; }
-        await db.ref(yol).update(Object.fromEntries(AL.map((f) => [f, h[f]])));
-        const s = (await db.ref(yol).once('value')).val();
-        const diger = (o) => JSON.stringify(Object.keys(o).filter((k) => !AL.includes(k)).sort().map((k) => [k, o[k]]));
-        console.log(AL.every((f) => JSON.stringify(s[f]) === JSON.stringify(h[f])) && diger(s) === diger(x) ? 'TAMAM' : 'UYUSMADI', x.id, '| sürüm', s.version);
+        if ((await db.ref(yol + '/id').once('value')).val() !== x.id) { console.log('ATLANDI (katalog degisti)', x.id); continue; }
+        await db.ref(yol).update(d);
+        const s = (await db.ref(yol).once('value')).val(), diger = (o) => JSON.stringify(Object.keys(o).filter((k) => !(k in d)).sort().map((k) => [k, o[k]]));
+        console.log(Object.keys(d).every((f) => JSON.stringify(s[f]) === JSON.stringify(d[f])) && diger(s) === diger(x) ? 'TAMAM' : 'UYUSMADI', x.id, 'surum', s.version);
       }
     }
     process.exit(0);
